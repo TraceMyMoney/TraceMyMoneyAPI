@@ -17,7 +17,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 from app.core.config import settings
-from app.db.tables import metadata as target_metadata
+from app.core.database import Base
+from app.db.tables import metadata as core_metadata
+
+# Tables not yet moved to an ORM model are in the old Core metadata; moved ones are on Base.
+target_metadata = [core_metadata, Base.metadata]
 
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 

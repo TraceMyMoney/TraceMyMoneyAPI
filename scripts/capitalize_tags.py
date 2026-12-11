@@ -25,7 +25,7 @@ import sys
 # Allow `uv run python scripts/capitalize_tags.py` (only scripts/ is on sys.path then).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.db.postgres import AsyncSessionLocal, engine  # noqa: E402
+from app.core.database import AsyncSessionLocal, engine  # noqa: E402
 from app.services.tag_cleanup import capitalize_existing_tags  # noqa: E402
 
 

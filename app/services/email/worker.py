@@ -1,6 +1,6 @@
 """Background worker for the email outbox.
 
-Runs inside the API process (started from main.py's lifespan). It claims due
+Runs inside the API process (started from app/main.py's lifespan). It claims due
 jobs with FOR UPDATE SKIP LOCKED, so two workers (or two containers) never
 send the same email, sends them through Mailgun, and:
 
