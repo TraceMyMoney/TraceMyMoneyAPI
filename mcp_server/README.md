@@ -35,7 +35,7 @@ builds with `uv sync --frozen`, so after changing the pin run `uv lock` and comm
 ## Run locally
     uv sync --extra mcp
     SMM_API_BASE_URL=http://localhost:8000 SMM_MCP_TRANSPORT=http uv run --extra mcp python -m mcp_server.server
-Needs the API running (`uv run uvicorn main:app --port 8000`) and `alembic upgrade head` applied.
+Needs the API running (`uv run uvicorn app.main:app --port 8000`) and `alembic upgrade head` applied.
 
 ## Production env (../env/.env.prod)
     API_BASE_URL=https://api.stalk-my-money.in

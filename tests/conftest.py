@@ -16,9 +16,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.api.deps import get_db
+from app.core.database import Base, get_db
 from app.db.tables import metadata
-from main import app
+from app.main import app
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://smm:smm@localhost:5432/stalk_my_money_test"
@@ -34,7 +34,10 @@ async def test_db():
     async with TestSessionLocal() as session:
         yield session
 
-    table_names = ", ".join(f'"{t.name}"' for t in metadata.sorted_tables)
+    # Tables are defined in the old Core metadata until each entity is moved to an
+    # ORM model; truncate both so nothing leaks between tests during the transition.
+    names = sorted({t.name for t in metadata.sorted_tables} | {t.name for t in Base.metadata.sorted_tables})
+    table_names = ", ".join(f'"{n}"' for n in names)
     async with test_engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {table_names} CASCADE"))
 

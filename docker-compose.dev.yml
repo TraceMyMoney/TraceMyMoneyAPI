@@ -18,7 +18,7 @@
 # Usage - run the API directly on your machine (CLAUDE.md's normal dev
 # flow), with just Postgres containerized:
 #   docker compose -f docker-compose.dev.yml up -d
-#   DATABASE_URL=postgresql+asyncpg://smm:smm@localhost:5432/stalk_my_money uv run uvicorn main:app --reload --port 8000
+#   DATABASE_URL=postgresql+asyncpg://smm:smm@localhost:5432/stalk_my_money uv run uvicorn app.main:app --reload --port 8000
 # Stop it when you're done (or just leave it running - it's cheap):
 #   docker compose -f docker-compose.dev.yml down
 

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.oauth import router as oauth_router
 from app.api.v1.api import api_router
 from app.core.config import settings
-from app.db.postgres import AsyncSessionLocal, engine
+from app.core.database import AsyncSessionLocal, engine
 from app.services.email.worker import worker_loop
 
 

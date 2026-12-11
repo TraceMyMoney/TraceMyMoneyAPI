@@ -23,7 +23,8 @@ from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, stat
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import CurrentUser, get_db
+from app.api.deps import CurrentUser
+from app.core.database import get_db
 from app.core.config import settings
 from app.schemas.oauth import (
     ApproveRequest,

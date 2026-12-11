@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.db.postgres import get_postgres_session
 from app.models.user import UserModel
 from app.services.account_email_service import AccountEmailService
 from app.services.bank_service import BankService
@@ -13,11 +13,6 @@ from app.services.expense_service import ExpenseService
 from app.services.ingest_service import IngestService
 from app.services.user_preference_service import UserPreferenceService
 from app.services.user_service import UserService
-
-
-async def get_db(session: AsyncSession = Depends(get_postgres_session)) -> AsyncSession:
-    """Dependency to get database session instance."""
-    return session
 
 
 async def get_account_email_service(db: AsyncSession = Depends(get_db)) -> AccountEmailService:
