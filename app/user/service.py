@@ -47,6 +47,12 @@ class UserService:
             return UserModel(**{**row, "_id": str(row["id"])})
         return None
 
+    async def get_email(self, user_id: str) -> str | None:
+        """Just the user's address, or None if the user does not exist."""
+        if not is_valid_id(user_id):
+            return None
+        return await self.repo.get_email(uuid.UUID(user_id))
+
     async def get_user_by_email(self, email: str) -> UserModel | None:
         """Get user by email."""
         row = await self.repo.get_by_email(email)

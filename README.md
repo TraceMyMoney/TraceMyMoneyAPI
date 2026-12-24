@@ -155,7 +155,8 @@ app/<entity>/              One folder per entity: user, auth, bank, expense, ent
     repository.py          All SQL for the entity; never commits
     service.py             Business logic; owns the transaction
     router.py              Thin routes
-app/chat/                  Chatbot agent, its tools, report and PDF building
+app/chat/                  Chatbot: agent (prompt, memory, graph) and its tools, one file per area
+app/report/                Expense report PDF/CSV building, used by the chatbot and email
 app/email/                 Mailgun sender, templates, outbox, worker
 app/core/                  Config, database, dependencies, JWT, rate limiting, LLM clients, SMS parsing
 alembic/                   Database migrations

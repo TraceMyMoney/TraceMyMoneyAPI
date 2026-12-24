@@ -34,6 +34,11 @@ def wake_worker() -> None:
         _wake_event.set()
 
 
+async def count_recent_jobs(db: AsyncSession, user_id: str | uuid.UUID, kind: str, since: datetime) -> int:
+    """How many emails of this kind the user queued after `since` (for rate caps)."""
+    return await EmailJobRepository(db).count_since(uuid.UUID(str(user_id)), kind, since)
+
+
 async def enqueue_email(
     db: AsyncSession,
     user_id: str | uuid.UUID,
