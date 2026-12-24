@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.email import templates
 from app.email.outbox import KIND_EXPENSE_REPORT, KIND_RESET_PASSWORD, KIND_VERIFY_EMAIL
 from app.email.sender import Attachment, EmailMessage, EmailSendError
+from app.report.service import ReportError, build_report_file, describe_range, gather_export_rows
 
 
 class UnknownJobKind(Exception):
@@ -27,8 +28,6 @@ async def _reset_password(db: AsyncSession, job: dict, to_email: str) -> EmailMe
 async def _expense_report(db: AsyncSession, job: dict, to_email: str) -> EmailMessage:
     """Build the PDF at send time from the saved filters (the job stores the
     filters, not the file, so the table stays small)."""
-    from app.chat.report import ReportError, build_report_file, describe_range, gather_export_rows
-
     filters = job["payload"].get("filters", {})
     fmt = job["payload"].get("format", "pdf")
     try:

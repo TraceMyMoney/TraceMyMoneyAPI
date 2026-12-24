@@ -20,7 +20,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 # reportlab's built-in fonts (Helvetica et al.) don't include ₹ (U+20B9) -
 # it rendered as a solid black "tofu" box instead of the rupee sign. DejaVu
-# Sans does, and is bundled here (app/chat/fonts/) rather than
+# Sans does, and is bundled here (app/report/fonts/) rather than
 # relied on as a system font: the production image is python:3.11-slim,
 # which has no fonts installed at all, so a path like
 # /usr/share/fonts/... (present on this dev machine) would silently break

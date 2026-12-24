@@ -34,7 +34,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank.schema import BankCreate, BankUpdate
 from app.bank.service import BankService
-from app.chat.report import ReportError, build_report_file, gather_export_rows
 from app.core.schemas import AdvancedSearchParams
 from app.email.outbox import KIND_EXPENSE_REPORT, enqueue_email
 from app.email.repository import EmailJobRepository
@@ -42,6 +41,7 @@ from app.entry_tag.schema import EntryTagCreate, EntryTagUpdate, normalize_tag_n
 from app.entry_tag.service import EntryTagService
 from app.expense.schema import ExpenseCreate, ExpenseEntryCreate, ExpenseEntryUpdate
 from app.expense.service import ExpenseService
+from app.report.service import ReportError, build_report_file, gather_export_rows
 from app.user.repository import UserRepository
 from app.user_preference.schema import UserPreferenceUpdate
 from app.user_preference.service import UserPreferenceService

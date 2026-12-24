@@ -1,6 +1,6 @@
 # PLAN: Chat restructure
 
-Status: IN PROGRESS. Stages 0 to 2 done (2026-12-24), Stage 2 uncommitted. Next: Stage 3, after the user reviews.
+Status: IN PROGRESS. Stages 0 to 3 done (2026-12-24), Stage 3 uncommitted. Next: Stage 4, after the user reviews.
 Spec: `SPEC.md` (same folder).
 
 ## Rules for every stage
@@ -67,9 +67,11 @@ Commit: `[BACKEND] - Split chat service into prompt, memory, graph and response`
 
 Done before the tools split, so `tools/report.py` is written once with its final imports.
 
-- [ ] Move `chat/report.py` to `report/service.py`, and `chat/export.py` and `chat/fonts/` to `report/`, using `git mv`. Keep `fonts/` beside `export.py`, which finds it by relative path.
-- [ ] Update the imports in `chat/tools.py` and `email/jobs.py`. The import inside `_expense_report()` can move to the top of the file.
-- [ ] Check that a PDF containing ₹ still builds. A wrong font path only fails when a PDF is made.
+- [x] Move `chat/report.py` to `report/service.py`, and `chat/export.py` and `chat/fonts/` to `report/`, using `git mv`. Keep `fonts/` beside `export.py`, which finds it by relative path.
+- [x] Update the imports in `chat/tools.py` and `email/jobs.py`. The import inside `_expense_report()` can move to the top of the file.
+- [x] Check that a PDF containing ₹ still builds. The fonts load when `export.py` is imported, so a wrong path stops the app at startup.
+
+Result: PDF and CSV files built from the same rows by the old and new code are byte-for-byte identical. Outside `app/chat/`, only `main.py` and `deps.py` import from it now. Full suite same as the baseline.
 
 Commit: `[BACKEND] - Move expense report building out of chat`
 

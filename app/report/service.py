@@ -11,10 +11,10 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank.service import BankService
-from app.chat.export import build_export
 from app.core.schemas import AdvancedSearchParams
 from app.entry_tag.service import EntryTagService
 from app.expense.service import ExpenseService
+from app.report.export import build_export
 
 
 class ReportError(Exception):
