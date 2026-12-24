@@ -61,7 +61,7 @@ When you build or change a backend feature (new endpoint, new data, new action),
    - Let users refer to things by **name**, not ids (resolve names in the tool). Validate inputs (for example dates as `YYYY-MM-DD`).
    - Write the docstring for Claude: what it does, units and sign conventions (credits are negative), and when NOT to use it. Say clearly if a tool is destructive.
    - Update the tool list in `mcp_server/README.md`.
-2. **Internal chatbot tool** (for `/user/chat`): add or update a tool in `app/chat/tools.py` (inside `build_tools`, and add it to the returned list). If it should always be available, add it to `_ALWAYS_INCLUDED_TOOLS` in `app/chat/service.py` and mention it in the agent's prompt there.
+2. **Internal chatbot tool** (for `/user/chat`): add or update a tool in its area's file in `app/chat/tools/` (inside `build_<area>_tools`, and add it to the returned list). Then add its name to `app/chat/tools/registry.py`: always to `TOOL_ORDER`, and to either `ALWAYS_INCLUDED_TOOLS` or one group in `TOOL_CATEGORIES`. Mention it in the prompt in `app/chat/agent/prompt.py`. `tests/agent_tools/test_chat_contract.py` pins the prompt and every tool, so refresh its snapshot after a deliberate change (the command is at the top of that file) and review the diff.
    - Actions that change or delete data must go through the agent's confirmation step (the user approves before it runs).
    - Reuse the existing service methods. Do not copy business logic into the tool.
 
@@ -131,7 +131,8 @@ Every entity folder has the same five files:
 
 Not entities, so they do not have all five files:
 
-- **`app/chat/`**: the chatbot. `router.py`, `schema.py`, `service.py` (the agent), `tools.py`, `report.py`, `export.py`. No table.
+- **`app/chat/`**: the chatbot. `router.py`, `schema.py`, `service.py` (`ask()` and `confirm()`), `fast_path.py` (simple commands answered without the LLM), `agent/` (`graph.py`, `prompt.py`, `memory.py`, `response.py`) and `tools/` (one file per area, plus `registry.py` and `common.py`). No table.
+- **`app/report/`**: builds the expense PDF/CSV for both the chatbot and the email worker. `service.py` (filters to rows), `export.py` (rows to a file), `fonts/`. No table, no routes.
 - **`app/email/`**: `model.py` and `repository.py` for `email_jobs`, plus `outbox.py`, `worker.py`, `jobs.py`, `sender.py`, `templates.py`. No routes.
 - **`app/core/`**: shared code. `config.py`, `database.py` (engine, session, `metadata`), `models.py` (table registry), `deps.py`, `security.py`, `schemas.py`, `ids.py`, `dates.py`, `rate_limit.py`, the LLM and Jev clients, and `sms/` (SMS parsing).
 
@@ -164,11 +165,11 @@ ExpenseServiceDep   # …etc.
 
 ### Chatbot (`app/chat/`)
 
-`/user/chat` runs a tool-using agent (`AgentChatService`), not text-to-SQL. Tools (in `tools.py`) include `add_expense`, `export_expenses` (download only) and `email_expenses` (emails a PDF, only when the user explicitly asks for email). An admin enables the chatbot per user; others get a 403. The old text-to-SQL guardrails (`smm_chat_readonly` role, RLS, `sqlglot`) are leftovers; nothing in `app/` uses them now, and new tables still `REVOKE` from that role.
+`/user/chat` runs a tool-using agent (`AgentChatService`), not text-to-SQL. Tools (in `app/chat/tools/`) include `create_expense`, `export_expenses` (download only) and `email_expenses` (emails a PDF, only when the user explicitly asks for email). An admin enables the chatbot per user; others get a 403. The old text-to-SQL guardrails (`smm_chat_readonly` role, RLS, `sqlglot`) are leftovers; nothing in `app/` uses them now, and new tables still `REVOKE` from that role.
 
 ### LLM
 
-`app/core/llm.py` builds the chat model (Groq by default; admins can switch provider). Used by the agent (`app/chat/service.py`), SMS parsing (`app/core/sms/ai.py`) and the admin settings. Requires `GROQ_API_KEY` and `GROQ_MODEL_NAME`.
+`app/core/llm.py` builds the chat model (Groq by default; admins can switch provider). Used by the agent (`app/chat/agent/graph.py`), SMS parsing (`app/core/sms/ai.py`) and the admin settings. Requires `GROQ_API_KEY` and `GROQ_MODEL_NAME`.
 
 ## Environment (`.env`)
 

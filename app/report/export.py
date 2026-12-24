@@ -1,5 +1,5 @@
 """CSV/PDF generation for the chat agent's export_expenses tool (see
-tools.py). Pure functions, no DB/service dependency - they just turn
+app/chat/tools/report.py). Pure functions, no DB/service dependency - they just turn
 already-fetched rows into file bytes, so they're trivial to test and
 reuse elsewhere if a non-chat export is ever added."""
 

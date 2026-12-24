@@ -1,5 +1,5 @@
 """
-The chat-LLM client used by the agent (app/chat/service.py).
+The chat-LLM client used by the agent (app/chat/agent/graph.py).
 
 Admin-configurable, without a redeploy: `get_llm(db)` reads the active
 provider/model from the app_settings DB row (app/app_settings/

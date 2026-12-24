@@ -23,7 +23,7 @@ class ChatRisk(BaseModel):
 class ChatDownload(BaseModel):
     """A file the export_expenses tool generated this turn - base64-
     encoded so it travels inline in this same JSON response (exports are
-    small, a few hundred rows at most - see tools.py's per_page=500 cap),
+    small, a few hundred rows at most - see app/report/service.py's per_page cap),
     no separate download endpoint or temp-file storage needed. The
     frontend decodes this and triggers a normal browser file-save."""
 

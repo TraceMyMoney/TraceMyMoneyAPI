@@ -1,6 +1,6 @@
 # PLAN: Chat restructure
 
-Status: IN PROGRESS. Stages 0 to 5 done (2026-12-24), Stage 5 uncommitted. Next: Stage 6, after the user reviews.
+Status: IN PROGRESS. Stages 0 to 5 done and committed. Stage 6 done (2026-12-24, uncommitted) except the real LLM check, which needs a valid Groq key.
 Spec: `SPEC.md` (same folder).
 
 ## Rules for every stage
@@ -109,11 +109,16 @@ Commit: `[BACKEND] - Stop chat tools from calling repositories directly`
 
 ### Stage 6: Docs and final check
 
-- [ ] Update `CLAUDE.md`: the "Internal chatbot tool" steps, the "Not entities" list, and the Chatbot and LLM sections.
-- [ ] Update the folder list in `README.md`, and the path comments in `core/llm.py` and `core/jev_insights.py`.
-- [ ] Run the full test suite and compare it with the baseline.
-- [ ] Build the Docker image and make one PDF inside it, to prove the fonts were copied.
+- [x] Update `CLAUDE.md`: the "Internal chatbot tool" steps, the "Not entities" list, and the Chatbot and LLM sections.
+- [x] Update the folder list in `README.md`, and the path comments in `core/llm.py` and `core/jev_insights.py`.
+- [x] Run the full test suite and compare it with the baseline.
+- [x] Build the Docker image and make one PDF inside it, to prove the fonts were copied.
 - [ ] Try it with the real LLM: a lookup, an approved expense, a rejected delete, a PDF download and "turn on dark mode".
+
+Result:
+- Full suite: 192 passed, 1 failed (the known one), 1 skipped. Same as the baseline.
+- The Docker image (Python 3.11) loads the app, builds all 24 tools and makes a PDF with the bundled font.
+- The real LLM check was tried and is still open: Groq answered 401 `expired_api_key` for the key in `.env`. The chatbot returned its friendly error for every message.
 
 Commit: `[BACKEND] - Update docs for the new chat structure`
 
@@ -142,3 +147,6 @@ Rollback: each stage is its own commit, so revert that commit. There is no data 
 ## Problems log
 
 Format: What happened / Cause / Fix / General or one-off?
+
+- **What happened:** the first baseline run had 272 errors. **Cause:** the `stalk_my_money_test` database did not exist locally. **Fix:** created it and ran the migrations. **General?** yes: check that the test database exists before trusting a failing run.
+- **What happened:** the real LLM check could not run. **Cause:** the Groq key in `.env` has expired. **Fix:** needs a new key from the user. **General?** one-off.

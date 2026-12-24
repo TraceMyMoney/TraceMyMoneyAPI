@@ -3,7 +3,7 @@ Agentic chat service (PLAN.md agent migration) - replaces the old
 Text-to-SQL chat (removed) with a LangGraph tool-calling agent.
 
 Architecture, and why it's safe:
-  - Tools (app/chat/tools.py) are plain Python functions, not
+  - Tools (app/chat/tools/) are plain Python functions, not
     LLM-generated SQL. The LLM can only call these with typed arguments;
     `user_id` is bound into each tool via closure and is never an argument
     the LLM controls, so there's no way for a prompt to make a tool act on
@@ -68,7 +68,7 @@ class AgentChatService:
 
     async def confirm(self, user_id: str, thread_id: str, approve: bool) -> dict:
         # export_expenses never pauses for confirmation (it's read-only,
-        # see tools.py), so confirm() never needs an export_box - this
+        # see tools/report.py), so confirm() never needs an export_box - this
         # resumes whatever write action was paused, not a fresh turn.
         graph = await build_graph(self.db, user_id)
         config = {"configurable": {"thread_id": scoped_thread_id(user_id, thread_id)}}
