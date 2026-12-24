@@ -44,7 +44,7 @@ async def suggest_tag(description: str, tag_names: list[str]) -> dict | None:
 
 
 # Chat tool categories - must match the groupings in
-# app/chat/service.py's _TOOL_CATEGORIES.
+# app/chat/agent/graph.py's TOOL_CATEGORIES.
 CHAT_CATEGORIES = {
     "read": "A question about existing data - balances, spending, listing banks/tags/expenses, searching.",
     "expense": "Adding, editing, or deleting an expense or a single entry within one (not a transfer).",
@@ -95,7 +95,7 @@ async def classify_chat_category(question: str) -> str | None:
 
 
 # Simple, parameter-free commands that can be handled without ever
-# calling the main chat LLM - see AgentChatService._try_fast_path. Keep
+# calling the main chat LLM - see app/chat/fast_path.py. Keep
 # this to actions with NO meaningful arguments to extract (a bare on/off
 # toggle or a no-filter listing); anything needing argument extraction
 # (page size, bank names, filters, deletions, etc.) stays on the normal

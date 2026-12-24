@@ -1,6 +1,6 @@
 # PLAN: Chat restructure
 
-Status: IN PROGRESS. Stages 0 and 1 done (2026-12-24), Stage 1 uncommitted. Next: Stage 2, after the user reviews.
+Status: IN PROGRESS. Stages 0 to 2 done (2026-12-24), Stage 2 uncommitted. Next: Stage 3, after the user reviews.
 Spec: `SPEC.md` (same folder).
 
 ## Rules for every stage
@@ -49,15 +49,17 @@ Commit: `[BACKEND] - Add contract and flow tests for the chatbot`
 
 ### Stage 2: Split `service.py`
 
-- [ ] `agent/prompt.py`: `SYSTEM_PROMPT`, `system_prompt()`.
-- [ ] `agent/memory.py`: the checkpointer and `scoped_thread_id()`. Create the checkpointer here only.
-- [ ] `agent/response.py`: `extract_response`, `friendly_error`, `record_turn_token_usage`.
-- [ ] `agent/graph.py`: `build_graph(db, user_id, tool_category, export_box)`.
-- [ ] `fast_path.py`: `try_fast_path(db, user_id, question)`.
-- [ ] `service.py` keeps `AgentChatService` with `ask()` and `confirm()`. `deps.py` does not change.
-- [ ] Split the long module docstring so each part sits with the code it explains.
-- [ ] The tool categories move into `graph.py` for now, and to `tools/registry.py` in Stage 4.
-- [ ] Update the `SYSTEM_PROMPT` and category imports in `test_tag_tools.py` and `test_chat_contract.py`.
+- [x] `agent/prompt.py`: `SYSTEM_PROMPT`, `system_prompt()`.
+- [x] `agent/memory.py`: the checkpointer and `scoped_thread_id()`. Create the checkpointer here only.
+- [x] `agent/response.py`: `extract_response`, `friendly_error`, `record_turn_token_usage`.
+- [x] `agent/graph.py`: `build_graph(db, user_id, tool_category, export_box)`.
+- [x] `fast_path.py`: `try_fast_path(db, user_id, question)`.
+- [x] `service.py` keeps `AgentChatService` with `ask()` and `confirm()`. `deps.py` does not change.
+- [x] Split the long module docstring so each part sits with the code it explains.
+- [x] The tool categories move into `graph.py` for now, and to `tools/registry.py` in Stage 4.
+- [x] Update the `SYSTEM_PROMPT` and category imports in `test_tag_tools.py` and `test_chat_contract.py`.
+
+Result: `service.py` went from 403 to 83 lines. Full suite same as the baseline: 192 passed, 1 failed (the known one), 1 skipped. The snapshot file is unchanged.
 
 Commit: `[BACKEND] - Split chat service into prompt, memory, graph and response`
 

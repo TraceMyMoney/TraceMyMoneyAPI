@@ -214,9 +214,10 @@ async def test_create_refuses_empty_and_duplicate_names_without_asking(
 
 
 def test_tag_tools_are_in_the_tag_category_and_prompt():
-    from app.chat.service import _TOOL_CATEGORIES, SYSTEM_PROMPT
+    from app.chat.agent.graph import TOOL_CATEGORIES
+    from app.chat.agent.prompt import SYSTEM_PROMPT
 
-    assert {"create_tag", "rename_tag", "delete_tag"} <= _TOOL_CATEGORIES["tag"]
+    assert {"create_tag", "rename_tag", "delete_tag"} <= TOOL_CATEGORIES["tag"]
     assert "how many" in SYSTEM_PROMPT and "rename_tag" in SYSTEM_PROMPT
 
 

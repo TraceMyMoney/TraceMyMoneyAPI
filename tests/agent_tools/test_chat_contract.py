@@ -11,7 +11,8 @@ import json
 import os
 from pathlib import Path
 
-from app.chat.service import _ALWAYS_INCLUDED_TOOLS, _TOOL_CATEGORIES, SYSTEM_PROMPT
+from app.chat.agent.graph import ALWAYS_INCLUDED_TOOLS, TOOL_CATEGORIES
+from app.chat.agent.prompt import SYSTEM_PROMPT
 from app.chat.tools import build_tools
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "chat_contract.json"
@@ -45,7 +46,7 @@ def test_prompt_and_tools_match_the_snapshot():
 
 
 def test_every_tool_is_always_included_or_in_exactly_one_category():
-    grouped = [*_ALWAYS_INCLUDED_TOOLS, *(name for names in _TOOL_CATEGORIES.values() for name in names)]
+    grouped = [*ALWAYS_INCLUDED_TOOLS, *(name for names in TOOL_CATEGORIES.values() for name in names)]
     assert sorted(grouped) == sorted(t.name for t in _tools())
 
 
