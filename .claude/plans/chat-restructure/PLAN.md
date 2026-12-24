@@ -1,6 +1,6 @@
 # PLAN: Chat restructure
 
-Status: IN PROGRESS. Stages 0 to 4 done (2026-12-24), Stage 4 uncommitted. Next: Stage 5, after the user reviews.
+Status: IN PROGRESS. Stages 0 to 5 done (2026-12-24), Stage 5 uncommitted. Next: Stage 6, after the user reviews.
 Spec: `SPEC.md` (same folder).
 
 ## Rules for every stage
@@ -98,10 +98,12 @@ Commit: `[BACKEND] - Split chatbot tools into one file per area`
 
 The only stage that changes code rather than moving it.
 
-- [ ] Add `UserService.get_email(user_id)` and use it in `email_expenses`.
-- [ ] Add `count_recent_jobs(db, user_id, kind, since)` to `app/email/outbox.py` and use it there too.
-- [ ] Confirm that `grep -rn "repository" app/chat` finds no imports.
-- [ ] The hourly cap test in `test_email_report.py` must pass unchanged.
+- [x] Add `UserService.get_email(user_id)` and use it in `email_expenses`.
+- [x] Add `count_recent_jobs(db, user_id, kind, since)` to `app/email/outbox.py` and use it there too.
+- [x] Confirm that `grep -rn "repository" app/chat` finds no imports.
+- [x] The hourly cap test in `test_email_report.py` must pass unchanged.
+
+Result: nothing in `app/chat/` imports a repository. The hourly cap test passes unchanged, the old-versus-new tool comparison still shows no differences, and the full suite is the same as the baseline.
 
 Commit: `[BACKEND] - Stop chat tools from calling repositories directly`
 

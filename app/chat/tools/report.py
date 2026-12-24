@@ -1,15 +1,13 @@
 """Chatbot tools that turn expenses into a file: download it, or email it."""
 
-import uuid
 from datetime import datetime, timedelta, timezone
 
 from langchain_core.tools import tool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.email.outbox import KIND_EXPENSE_REPORT, enqueue_email
-from app.email.repository import EmailJobRepository
+from app.email.outbox import KIND_EXPENSE_REPORT, count_recent_jobs, enqueue_email
 from app.report.service import ReportError, build_report_file, gather_export_rows
-from app.user.repository import UserRepository
+from app.user.service import UserService
 
 MAX_REPORT_EMAILS_PER_HOUR = 5
 
@@ -130,13 +128,12 @@ def build_report_tools(user_id: str, db: AsyncSession, export_box: dict | None =
             return str(e)
 
         # Abuse guard: a report email is cheap to ask for, so cap how many per hour.
-        uid = uuid.UUID(str(user_id))
         since = datetime.now(timezone.utc) - timedelta(hours=1)
-        recent = await EmailJobRepository(db).count_since(uid, KIND_EXPENSE_REPORT, since)
+        recent = await count_recent_jobs(db, user_id, KIND_EXPENSE_REPORT, since)
         if recent >= MAX_REPORT_EMAILS_PER_HOUR:
             return f"Not sent: you've already asked for {MAX_REPORT_EMAILS_PER_HOUR} report emails in the last hour. Try again later, or download it here instead."
 
-        email = await UserRepository(db).get_email(uid)
+        email = await UserService(db).get_email(user_id)
         if not email:
             return "Could not find your account email."
         await enqueue_email(db, user_id, KIND_EXPENSE_REPORT, {"filters": filters, "format": format})
