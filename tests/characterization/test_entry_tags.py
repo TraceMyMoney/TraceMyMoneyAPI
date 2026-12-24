@@ -5,8 +5,8 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.entry_tag import EntryTagCreate, EntryTagUpdate, normalize_tag_name
-from app.services.entry_tag_service import EntryTagService
+from app.entry_tag.schema import EntryTagCreate, EntryTagUpdate, normalize_tag_name
+from app.entry_tag.service import EntryTagService
 
 
 async def test_get_entry_tags_empty(client, auth_headers):

@@ -1,0 +1,232 @@
+import base64
+import hashlib
+import logging
+import secrets
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.bank.repository import BankRepository
+from app.core.sms.ai import extract_with_ai
+from app.core.sms.parser import match_bank, parse_sms
+from app.expense.schema import ExpenseCreate, ExpenseEntryCreate
+from app.expense.service import ExpenseService
+from app.ingest.repository import IngestRepository
+
+logger = logging.getLogger(__name__)
+
+TOKEN_PREFIX = "smm_"
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _text_hash(text: str) -> str:
+    return hashlib.sha256(" ".join(text.lower().split()).encode()).hexdigest()
+
+
+def _parse_received_at(value: str | None) -> datetime:
+    if value:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc)
+
+
+def _serialize(row) -> dict:
+    return {
+        "id": str(row["id"]),
+        "amount": float(row["amount"]),
+        "type": row["txn_type"],
+        "merchant": row["merchant"],
+        "description": row["description"],
+        "date": row["txn_date"].date().isoformat(),
+        "account_hint": row["account_hint"],
+        "bank_id": str(row["bank_id"]) if row["bank_id"] else None,
+        "status": row["status"],
+        "raw_text": row["raw_text"],
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+    }
+
+
+class IngestService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+        self.repo = IngestRepository(db)
+        self.bank_repo = BankRepository(db)
+
+    # ── token ────────────────────────────────────────────────────────────
+    async def create_token(self, user_id: str) -> str:
+        """Create (or rotate) the user's webhook token. Returns the plaintext once."""
+        # 16 lowercase letters/digits (80 bits): short enough to read and
+        # type, far too large to guess.
+        token = TOKEN_PREFIX + base64.b32encode(secrets.token_bytes(10)).decode().lower()
+        await self.repo.upsert_token(uuid.UUID(user_id), hash_token(token), datetime.now(timezone.utc))
+        await self.db.commit()
+        return token
+
+    async def revoke_token(self, user_id: str) -> bool:
+        revoked = await self.repo.delete_token(uuid.UUID(user_id))
+        await self.db.commit()
+        return revoked > 0
+
+    async def token_status(self, user_id: str) -> dict:
+        row = await self.repo.get_token(uuid.UUID(user_id))
+        if not row:
+            return {"configured": False, "auto_add": True, "created_at": None, "last_used_at": None}
+        return {
+            "configured": True,
+            "auto_add": row["auto_add"],
+            "created_at": row["created_at"].isoformat(),
+            "last_used_at": row["last_used_at"].isoformat() if row["last_used_at"] else None,
+        }
+
+    async def set_auto_add(self, user_id: str, enabled: bool) -> bool:
+        updated = await self.repo.set_auto_add(uuid.UUID(user_id), enabled)
+        await self.db.commit()
+        return updated > 0
+
+    async def user_id_for_token(self, token: str) -> str | None:
+        """Resolve a webhook token to its user id and note when it was used."""
+        row = await self.repo.get_token_by_hash(hash_token(token))
+        if not row:
+            return None
+        await self.repo.touch_token(row["id"], datetime.now(timezone.utc))
+        await self.db.commit()
+        return str(row["user_id"])
+
+    # ── webhook ──────────────────────────────────────────────────────────
+    async def ingest_sms(self, user_id: str, text: str, received_at: str | None) -> dict:
+        parsed_by = "ai"
+        verdict = await extract_with_ai(self.db, text, _parse_received_at(received_at).date().isoformat())
+        if verdict is not None:
+            parsed = verdict.parsed
+        else:
+            # AI unavailable (no key, rate limit, timeout) or its answer didn't
+            # check out: fall back to the fixed patterns.
+            parsed_by = "rules"
+            parsed = parse_sms(text)
+        if parsed is None:
+            return {"status": "ignored", "reason": "Not a debit or credit transaction message"}
+
+        uid = uuid.UUID(user_id)
+        user_banks = [{"id": str(r["id"]), "name": r["name"]} for r in await self.bank_repo.list_names(uid)]
+        bank_id = match_bank(text, parsed.bank_hint, user_banks)
+        # No account named in the SMS -> bank_id stays None and the transaction waits in
+        # the review list for the user to choose the account.
+        txn_date = parsed.txn_date or _parse_received_at(received_at).replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+        )
+        description = (parsed.merchant or ("Credit" if parsed.txn_type == "credit" else "UPI / card payment"))[:200]
+
+        values = dict(
+            id=uuid.uuid4(),
+            user_id=uid,
+            raw_text=text,
+            amount=parsed.amount,
+            txn_type=parsed.txn_type,
+            merchant=parsed.merchant,
+            description=description,
+            txn_date=txn_date.replace(tzinfo=timezone.utc),
+            account_hint=parsed.account_hint,
+            bank_id=uuid.UUID(bank_id) if bank_id else None,
+            status="pending",
+            dedupe_hash=_text_hash(text),
+        )
+        # Every valid SMS is recorded - identical text is NOT skipped. (Two real
+        # transactions can produce the same message, and the user wants one expense
+        # per SMS.)
+        auto_add = await self.repo.get_auto_add(uid)
+        await self.repo.insert_pending(values)
+        await self.db.commit()
+
+        transaction = _serialize(await self.repo.get_pending(uid, values["id"]))
+
+        # Auto-add: the SMS clearly names one of the user's accounts, so skip the
+        # review list. Anything unclear (or with the switch off) stays pending.
+        if auto_add and bank_id:
+            try:
+                added = await self.confirm(user_id, transaction["id"], None, None, [], None)
+                transaction["status"] = "confirmed"
+                return {
+                    "status": "added",
+                    "parsed_by": parsed_by,
+                    "expense_id": added["expense_id"],
+                    "auto_add": True,
+                    "transaction": transaction,
+                }
+            except Exception:
+                logger.exception("Auto-add failed; leaving the transaction in the review list")
+        return {"status": "stored", "parsed_by": parsed_by, "auto_add": bool(auto_add), "transaction": transaction}
+
+    # ── inbox ────────────────────────────────────────────────────────────
+    async def list_pending(self, user_id: str, status: str = "pending") -> list[dict]:
+        rows = await self.repo.list_pending(uuid.UUID(user_id), status)
+        return [_serialize(r) for r in rows]
+
+    async def _get_pending(self, user_id: str, pending_id: str):
+        try:
+            pid = uuid.UUID(pending_id)
+        except ValueError:
+            return None
+        return await self.repo.get_pending(uuid.UUID(user_id), pid)
+
+    async def reject(self, user_id: str, pending_id: str) -> bool:
+        row = await self._get_pending(user_id, pending_id)
+        if not row or row["status"] != "pending":
+            return False
+        await self.repo.update_pending(row["id"], {"status": "rejected"})
+        await self.db.commit()
+        return True
+
+    async def confirm(
+        self,
+        user_id: str,
+        pending_id: str,
+        bank_id: str | None,
+        description: str | None,
+        entry_tags: list[str],
+        amount: float | None,
+    ) -> dict:
+        """Turn a pending transaction into a real expense entry (debits are
+        positive, credits negative, same as the add-expense form)."""
+        row = await self._get_pending(user_id, pending_id)
+        if not row or row["status"] != "pending":
+            raise LookupError("Pending transaction not found")
+
+        target_bank = bank_id or (str(row["bank_id"]) if row["bank_id"] else None)
+        if not target_bank:
+            raise ValueError("Choose which account this transaction belongs to")
+        try:
+            owned = await self.bank_repo.get(uuid.UUID(user_id), uuid.UUID(target_bank))
+        except ValueError:
+            owned = None
+        if not owned:
+            raise ValueError("That account was not found")
+
+        value = float(amount if amount is not None else row["amount"])
+        signed = value if row["txn_type"] == "debit" else -value
+        entry = ExpenseEntryCreate(
+            amount=signed, description=(description or row["description"] or "")[:200], entry_tags=entry_tags
+        )
+        d = row["txn_date"]
+        date_str = f"{d.day}/{d.month}/{d.year} 00:00"
+
+        expenses = ExpenseService(self.db)
+        existing_id = await expenses.find_expense_id_for_day(user_id, target_bank, date_str)
+        if existing_id:
+            await expenses.add_expense_entries(user_id, existing_id, [entry])
+            expense_id = existing_id
+        else:
+            created = await expenses.create_expense(
+                user_id, ExpenseCreate(bank_id=target_bank, expenses=[entry], created_at=date_str)
+            )
+            expense_id = created.id
+
+        await self.repo.update_pending(row["id"], {"status": "confirmed", "bank_id": uuid.UUID(target_bank)})
+        await self.db.commit()
+        return {"status": "confirmed", "expense_id": expense_id}

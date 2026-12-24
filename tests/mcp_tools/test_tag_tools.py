@@ -12,7 +12,7 @@ pytest.importorskip("fastmcp")  # the MCP server is an optional extra
 
 from fastmcp.server.auth import AccessToken  # noqa: E402
 
-from main import app  # noqa: E402
+from app.main import app  # noqa: E402
 from mcp_server import server  # noqa: E402
 from mcp_server.client import StalkMyMoneyClient, StalkMyMoneyError  # noqa: E402
 

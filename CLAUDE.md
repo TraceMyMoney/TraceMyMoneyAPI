@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Branches (start of every fix or feature)
 
-Before changing any code, create a new branch from an up-to-date `master`:
+Before changing any code, create a new branch from an up-to-date `develop` (`master` is production only):
 
 ```bash
-git fetch origin && git switch -c <BRANCH-NAME> origin/master
+git fetch origin && git switch -c <BRANCH-NAME> develop
 ```
 
-Name format: `BACKEND-<TYPE>-<short-title>`, where `TYPE` is `BUG` or `FEATURE` and the title is a short lowercase hyphenated
+Name format: `BACKEND-<TYPE>-<short-title>`, where `TYPE` is `BUG`, `FEATURE` or `TASK` and the title is a short lowercase hyphenated
 phrase (a problem statement for a bug). Examples: `BACKEND-BUG-tag-rename-returns-500`,
 `BACKEND-FEATURE-tags-crud`. If the work also touches the UI repo, use the same title there with the `FRONTEND-` prefix.
 
@@ -49,7 +49,7 @@ Whenever you work on this backend, act as a senior principal backend engineer wh
 - **Data safety first:** services always filter by `user_id`. Use transactions, and keep related writes atomic. Migrations must be safe to run on live data (add columns as nullable or with defaults, backfill, never drop data without saying so), and have a clear downgrade. Run them by hand in production after the deploy.
 - **Security by default:** validate all input at the schema, never trust the client, hash secrets and tokens, use constant-time comparisons, rate-limit abusable endpoints, return the same response where a difference would leak whether an account exists, and never log secrets or personal data.
 - **Right error, right place:** return the correct status code with a clear `detail`, no stack traces to the client, and log enough server-side (with context) to diagnose problems.
-- **Keep the layers clean:** endpoints stay thin, business logic lives in services, schema in `tables.py`. Prefer small, readable changes that follow the existing patterns over new abstractions.
+- **Keep the layers clean:** routers stay thin, business logic lives in services, SQL lives only in repositories, tables in each entity's `model.py`. Prefer small, readable changes that follow the existing patterns over new abstractions.
 - **Prove it works:** write or update tests for behavior changes, run `uv run pytest` and `uv run ruff check .`, and say what was not verified.
 - **Say what you chose:** when a trade-off matters (speed vs simplicity, safety vs convenience), state the choice and why in one or two lines.
 
@@ -61,7 +61,7 @@ When you build or change a backend feature (new endpoint, new data, new action),
    - Let users refer to things by **name**, not ids (resolve names in the tool). Validate inputs (for example dates as `YYYY-MM-DD`).
    - Write the docstring for Claude: what it does, units and sign conventions (credits are negative), and when NOT to use it. Say clearly if a tool is destructive.
    - Update the tool list in `mcp_server/README.md`.
-2. **Internal chatbot tool** (for `/user/chat`): add or update a tool in `app/services/agent/tools.py` (inside `build_tools`, and add it to the returned list). If it should always be available, add it to `_ALWAYS_INCLUDED_TOOLS` in `agent_service.py` and mention it in the agent's prompt there.
+2. **Internal chatbot tool** (for `/user/chat`): add or update a tool in `app/chat/tools.py` (inside `build_tools`, and add it to the returned list). If it should always be available, add it to `_ALWAYS_INCLUDED_TOOLS` in `app/chat/service.py` and mention it in the agent's prompt there.
    - Actions that change or delete data must go through the agent's confirmation step (the user approves before it runs).
    - Reuse the existing service methods. Do not copy business logic into the tool.
 
@@ -77,7 +77,7 @@ Rules for both:
 uv sync
 
 # Run dev server
-uv run uvicorn main:app --reload --port 8000
+uv run uvicorn app.main:app --reload --port 8000
 
 # Local dev Postgres (dev-only; see PLAN.md)
 docker compose -f docker-compose.dev.yml up -d
@@ -101,24 +101,47 @@ API docs available at `http://localhost:8000/docs` when running locally.
 
 **This backend was migrated from MongoDB to PostgreSQL** and production runs on Postgres. See `/PLAN.md` at the repo root for the migration history and bugs. `scripts/migrate_mongo_to_pg.py` is the one-time Mongo→Postgres tool. Feature plans live in `.claude/plans/` and reusable how-tos in `.claude/skills/` **in this repo** (`TraceMyMoneyAPI/.claude/`); read the relevant ones first.
 
-**Email** (`app/services/email/`, `app/services/account_email_service.py`): handlers only INSERT into the `email_jobs` outbox; a worker started in `main.py`'s lifespan (`EMAIL_WORKER_ENABLED`) sends through Mailgun. Tokens are in `email_tokens` (sha256-hashed, single use). Chat tool `email_expenses` queues report PDFs; `export_expenses` only downloads. **MCP/OAuth**: `mcp_server/`, `app/api/oauth.py`, `app/services/oauth_service.py`.
+**Email** (`app/email/`, `app/auth/service.py`): handlers only INSERT into the `email_jobs` outbox; a worker started in `app/main.py`'s lifespan (`EMAIL_WORKER_ENABLED`) sends through Mailgun. Tokens are in `email_tokens` (sha256-hashed, single use). Chat tool `email_expenses` queues report PDFs; `export_expenses` only downloads. **MCP/OAuth**: `mcp_server/`, `app/oauth/`.
 
-### Layer flow
+### Folder layout: one folder per entity
 
 ```
-main.py  →  app/api/v1/endpoints/  →  app/services/  →  app/models/ + app/db/tables.py
+app/main.py  →  app/<entity>/router.py  →  service.py  →  repository.py  →  PostgreSQL
 ```
 
-- **`main.py`** — FastAPI app, CORS middleware, lifespan (disposes the two Postgres engines on shutdown)
-- **`app/api/v1/endpoints/`** — Thin route handlers; delegate all logic to services
-- **`app/services/`** — All business logic; each service class takes a SQLAlchemy `AsyncSession` in `__init__`
-- **`app/db/tables.py`** — SQLAlchemy Core `Table` definitions (the actual DB schema)
-- **`app/db/postgres.py`** — the async `engine` and `AsyncSessionLocal` session factory
-- **`app/models/`** — Pydantic models returned by services; mostly DB-shape-agnostic, with a `uuid.UUID → str` coercion on ID fields
-- **`app/schemas/`** — Request/response shapes (separate from DB models)
-- **`app/core/`** — Config, JWT (python-jose, HS256), password hashing (Argon2 via passlib), Groq LLM client
+Every entity folder has the same five files:
 
-### Dependency injection (`app/api/deps.py`)
+- **`model.py`**: the SQLAlchemy Core `Table` definitions (the actual DB schema)
+- **`schema.py`**: Pydantic request/response shapes, plus the row models services return (`BankModel`, `UserModel`, ...)
+- **`repository.py`**: every SQL query, and nothing else. **Never commits.**
+- **`service.py`**: business logic. Takes an `AsyncSession`, builds its repositories from it, and owns the `commit()`
+- **`router.py`**: thin routes that call the service and turn errors into HTTP status codes
+
+| Folder | Tables | Routes |
+|---|---|---|
+| `user/` | `users` | `/profile`, `/admin/users` |
+| `auth/` | `email_tokens` | login, register, refresh, verify email, reset password |
+| `bank/` | `banks` | `/banks` |
+| `expense/` | `expenses`, `expense_entries`, `expense_entry_tag_links` | `/expenses` |
+| `entry_tag/` | `expense_entry_tags` | `/entry-tags` |
+| `user_preference/` | `user_preferences` | `/user-preferences` |
+| `ingest/` | `ingest_tokens`, `pending_transactions` | `/ingest` (bank SMS) |
+| `oauth/` | `oauth_clients`, `oauth_codes`, `oauth_tokens` | `/oauth`, `/.well-known` |
+| `app_settings/` | `app_settings` | `/feature-flags`, `/admin` AI config, provider keys, LLM status |
+
+Not entities, so they do not have all five files:
+
+- **`app/chat/`**: the chatbot. `router.py`, `schema.py`, `service.py` (the agent), `tools.py`, `report.py`, `export.py`. No table.
+- **`app/email/`**: `model.py` and `repository.py` for `email_jobs`, plus `outbox.py`, `worker.py`, `jobs.py`, `sender.py`, `templates.py`. No routes.
+- **`app/core/`**: shared code. `config.py`, `database.py` (engine, session, `metadata`), `models.py` (table registry), `deps.py`, `security.py`, `schemas.py`, `ids.py`, `dates.py`, `rate_limit.py`, the LLM and Jev clients, and `sms/` (SMS parsing).
+
+Rules:
+
+- Call direction is router → service → repository. Never skip a layer, and never write SQL outside a `repository.py`.
+- When a service needs another entity's data, it uses that entity's service. Inside one transaction it uses the other entity's **repository** with the same session, because services commit and repositories do not (for example `ExpenseService` updates bank balances through `BankRepository`).
+- New entity: create the five files, import its tables in `app/core/models.py` (Alembic and the test cleanup only see tables listed there), add its service to `app/core/deps.py`, and include its router in `app/main.py`.
+
+### Dependency injection (`app/core/deps.py`)
 
 Services are wired through FastAPI `Depends()`. Use the pre-defined type aliases in endpoints — never instantiate services directly:
 
@@ -139,13 +162,13 @@ ExpenseServiceDep   # …etc.
 - All primary keys are native `UUID`, generated in Python (`uuid.uuid4()`), not DB-side
 - Row-Level Security is enabled on every table with a `user_id` column (or, for `expense_entries`/`expense_entry_tag_links`, scoped via a subquery on their parent) — but the main app connects as the table owner, which bypasses RLS by default, so **services must still filter by `user_id` explicitly in every query**. RLS would only protect the read-only role `smm_chat_readonly`, which is not the table owner; that role is a leftover from the old text-to-SQL chat and nothing uses it now.
 
-### Chatbot (`app/services/agent/`)
+### Chatbot (`app/chat/`)
 
 `/user/chat` runs a tool-using agent (`AgentChatService`), not text-to-SQL. Tools (in `tools.py`) include `add_expense`, `export_expenses` (download only) and `email_expenses` (emails a PDF, only when the user explicitly asks for email). An admin enables the chatbot per user; others get a 403. The old text-to-SQL guardrails (`smm_chat_readonly` role, RLS, `sqlglot`) are leftovers; nothing in `app/` uses them now, and new tables still `REVOKE` from that role.
 
 ### LLM
 
-`app/core/llm.py` builds the chat model (Groq by default; admins can switch provider). Used by the agent (`app/services/agent/agent_service.py`), SMS parsing (`app/services/sms_ai.py`) and the admin settings. Requires `GROQ_API_KEY` and `GROQ_MODEL_NAME`.
+`app/core/llm.py` builds the chat model (Groq by default; admins can switch provider). Used by the agent (`app/chat/service.py`), SMS parsing (`app/core/sms/ai.py`) and the admin settings. Requires `GROQ_API_KEY` and `GROQ_MODEL_NAME`.
 
 ## Environment (`.env`)
 

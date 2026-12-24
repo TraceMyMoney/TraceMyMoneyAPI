@@ -46,17 +46,7 @@ from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
 from app.core.config import settings
-from app.db.tables import (
-    metadata,
-    users,
-    banks,
-    expense_entry_tags,
-    expenses,
-    expense_entries,
-    expense_entry_tag_links,
-    user_preferences,
-    _migration_id_map,
-)
+from app.core.models import metadata, users, banks, expense_entry_tags, expenses, expense_entries, expense_entry_tag_links, user_preferences, _migration_id_map
 
 
 def _utc(dt) -> datetime:
