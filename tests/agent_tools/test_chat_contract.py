@@ -11,9 +11,9 @@ import json
 import os
 from pathlib import Path
 
-from app.chat.agent.graph import ALWAYS_INCLUDED_TOOLS, TOOL_CATEGORIES
 from app.chat.agent.prompt import SYSTEM_PROMPT
 from app.chat.tools import build_tools
+from app.chat.tools.registry import ALWAYS_INCLUDED_TOOLS, TOOL_CATEGORIES
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "chat_contract.json"
 USER_ID = "00000000-0000-0000-0000-000000000001"

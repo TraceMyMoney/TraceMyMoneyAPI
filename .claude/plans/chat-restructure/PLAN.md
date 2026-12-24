@@ -1,6 +1,6 @@
 # PLAN: Chat restructure
 
-Status: IN PROGRESS. Stages 0 to 3 done (2026-12-24), Stage 3 uncommitted. Next: Stage 4, after the user reviews.
+Status: IN PROGRESS. Stages 0 to 4 done (2026-12-24), Stage 4 uncommitted. Next: Stage 5, after the user reviews.
 Spec: `SPEC.md` (same folder).
 
 ## Rules for every stage
@@ -77,14 +77,20 @@ Commit: `[BACKEND] - Move expense report building out of chat`
 
 ### Stage 4: Split `tools.py`
 
-- [ ] `tools/registry.py`: the always-included set and the categories.
-- [ ] `tools/common.py`: bank lookup, tag lookup and `entry_count_label` (today's `_entries`), which more than one group uses.
-- [ ] Move one group at a time, running the Stage 1 tests after each: `preference`, `tag`, `bank`, `report`, `expense`. Each file has a `build_<group>_tools(...)` function.
+- [x] `tools/registry.py`: the always-included set and the categories.
+- [x] `tools/common.py`: bank and tag lookup by name. (`_entries` was planned here too, but only the tag tools use it, so it is in `tag.py`.)
+- [x] Move one group at a time, running the Stage 1 tests after each: `preference`, `tag`, `bank`, `report`, `expense`. Each file has a `build_<group>_tools(...)` function.
   - `_add_single_entry` and `_parse_optional_date` go in `expense.py`; `_checked_tag_name` goes in `tag.py`. Nothing else uses them.
   - `reorder_banks` goes in `preference.py` and needs the bank lookup.
-- [ ] `tools/__init__.py`: `build_tools()` with the same signature, returning the tools in **today's order**. Joining the groups naively would change it: `spending_summary` sits after the report tools.
-- [ ] Update the tests that replace `interrupt`. They patch `app.chat.tools`, but each group file will import its own copy, so tag tests must patch `app.chat.tools.tag`.
-- [ ] Update the `mask_email` and `MAX_REPORT_EMAILS_PER_HOUR` imports in `test_email_report.py`.
+- [x] `tools/__init__.py`: `build_tools()` with the same signature, returning the tools in **today's order**. Joining the groups naively would change it: `spending_summary` sits after the report tools.
+- [x] Update the tests that replace `interrupt`. They patch `app.chat.tools`, but each group file will import its own copy, so tag tests must patch `app.chat.tools.tag`.
+- [x] Update the `mask_email` and `MAX_REPORT_EMAILS_PER_HOUR` imports in `test_email_report.py`.
+
+Result:
+- The order lives in `TOOL_ORDER` in `registry.py`. `build_tools()` raises an error if a tool is missing from it, so a new tool cannot be dropped silently.
+- All groups were moved in one scripted step instead of one at a time. The script copied each function's source, so nothing was retyped.
+- A one-off script ran 55 replies covering all 24 tools (declined and approved) through the old and new code on a temporary database: no differences.
+- Full suite same as the baseline, and the snapshot file is unchanged.
 
 Commit: `[BACKEND] - Split chatbot tools into one file per area`
 

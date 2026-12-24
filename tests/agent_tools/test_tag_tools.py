@@ -8,8 +8,8 @@ with a fake that records what the user would be shown and answers "approve" or
 import pytest
 from sqlalchemy import func, select
 
-from app.chat import tools as agent_tools
 from app.chat.tools import build_tools
+from app.chat.tools import tag as agent_tools
 from app.core.models import expense_entry_tags
 
 
@@ -214,8 +214,8 @@ async def test_create_refuses_empty_and_duplicate_names_without_asking(
 
 
 def test_tag_tools_are_in_the_tag_category_and_prompt():
-    from app.chat.agent.graph import TOOL_CATEGORIES
     from app.chat.agent.prompt import SYSTEM_PROMPT
+    from app.chat.tools.registry import TOOL_CATEGORIES
 
     assert {"create_tag", "rename_tag", "delete_tag"} <= TOOL_CATEGORIES["tag"]
     assert "how many" in SYSTEM_PROMPT and "rename_tag" in SYSTEM_PROMPT

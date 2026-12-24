@@ -44,7 +44,7 @@ async def suggest_tag(description: str, tag_names: list[str]) -> dict | None:
 
 
 # Chat tool categories - must match the groupings in
-# app/chat/agent/graph.py's TOOL_CATEGORIES.
+# app/chat/tools/registry.py's TOOL_CATEGORIES.
 CHAT_CATEGORIES = {
     "read": "A question about existing data - balances, spending, listing banks/tags/expenses, searching.",
     "expense": "Adding, editing, or deleting an expense or a single entry within one (not a transfer).",

@@ -38,7 +38,7 @@ class AgentChatService:
         if fast_result is not None:
             return fast_result
 
-        # Jev-based category routing (see agent/graph.py +
+        # Jev-based category routing (see tools/registry.py +
         # jev_insights.classify_chat_category) - purely a token-saving
         # optimization for the tool schemas sent this turn. Only applied
         # here, never in confirm() below: confirm() resumes a specific
