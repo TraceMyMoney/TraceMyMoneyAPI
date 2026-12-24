@@ -1,0 +1,26 @@
+from langgraph.graph import END, START, StateGraph
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.chat.multi_agent.bank_agent import build_bank_agent
+from app.chat.multi_agent.memory import checkpointer
+from app.chat.multi_agent.state import ChatState
+from app.chat.multi_agent.superviser import build_superviser
+from app.core.llm import get_llm
+
+
+def pick_next(state: ChatState) -> str:
+    return state["next_agent"]
+
+
+async def build_multi_agent_graph(db: AsyncSession, user_id: str):
+    llm = await get_llm(db)  # it can be groq, openai, anthropic, etc
+
+    builder = StateGraph(ChatState)
+    builder.add_node("superviser", build_superviser(llm))
+    builder.add_node("bank", build_bank_agent(llm, db, user_id))
+
+    builder.add_edge(START, "superviser")
+    builder.add_conditional_edges("superviser", pick_next, {"bank": "bank", "finish": END})
+    builder.add_edge("bank", END)
+
+    return builder.compile(checkpointer=checkpointer)
