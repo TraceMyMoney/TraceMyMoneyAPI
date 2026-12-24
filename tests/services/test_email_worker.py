@@ -9,10 +9,10 @@ import pytest
 from sqlalchemy import select, update
 
 from app.core.config import settings
-from app.db.tables import email_jobs, users
-from app.services.email import worker
-from app.services.email.outbox import KIND_VERIFY_EMAIL, enqueue_email
-from app.services.email.sender import EmailSendError
+from app.core.models import email_jobs, users
+from app.email import worker
+from app.email.outbox import KIND_VERIFY_EMAIL, enqueue_email
+from app.email.sender import EmailSendError
 from tests.conftest import TestSessionLocal
 
 

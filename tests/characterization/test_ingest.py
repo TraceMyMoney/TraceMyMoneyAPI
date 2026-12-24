@@ -4,9 +4,9 @@ import pytest
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.services import ingest_service
-from app.services.sms_ai import AiVerdict, SmsExtraction, _to_parsed
-from app.services.sms_parser import match_bank, parse_sms
+from app.core.sms.ai import AiVerdict, SmsExtraction, _to_parsed
+from app.core.sms.parser import match_bank, parse_sms
+from app.ingest import service as ingest_service
 
 
 @pytest.fixture(autouse=True)
@@ -233,7 +233,7 @@ async def test_ai_saying_not_a_transaction_is_ignored(client, auth_headers, monk
 async def test_ai_call_caps_output_tokens(monkeypatch):
     """The admin's global max_tokens must not leak into the SMS call."""
     from app.core import llm as llm_module
-    from app.services import sms_ai
+    from app.core.sms import ai as sms_ai
 
     seen = {}
 

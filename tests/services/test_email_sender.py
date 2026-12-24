@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from app.core.config import settings
-from app.services.email import sender, templates
-from app.services.email.sender import Attachment, EmailMessage, EmailSendError, send_email
+from app.email import sender, templates
+from app.email.sender import Attachment, EmailMessage, EmailSendError, send_email
 
 
 def _configure(monkeypatch):

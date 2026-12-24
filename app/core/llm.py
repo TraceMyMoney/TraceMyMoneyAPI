@@ -1,9 +1,9 @@
 """
-The chat-LLM client used by the agent (app/services/agent/agent_service.py).
+The chat-LLM client used by the agent (app/chat/service.py).
 
 Admin-configurable, without a redeploy: `get_llm(db)` reads the active
-provider/model from the app_settings DB row (app/services/
-app_settings_service.py - edited via the admin dashboard's AI config
+provider/model from the app_settings DB row (app/app_settings/
+service.py - edited via the admin dashboard's AI config
 panel) and lazily builds/caches a client for it. The cache is a single
 process-wide slot, invalidated by AppSettingsService.set_ai_config/
 set_provider_key whenever an admin saves a change, so a save takes effect
@@ -140,7 +140,7 @@ async def get_llm(db):
     Groq default on any failure)."""
     global _cached_llm, _cached_key, _last_provider, _last_model
 
-    from app.services.app_settings_service import AppSettingsService
+    from app.app_settings.service import AppSettingsService
 
     try:
         settings_service = AppSettingsService(db)
