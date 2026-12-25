@@ -10,6 +10,7 @@ Choose who handles the user's last message:
 - bank: anything about the bank accounts or balances.
 - tag: anything about the expense tags
 - expense: anything about the expenses
+- report: downloading or emailing expenses as a PDF or CSV file
 - anything else, or no work left: do not use the Route, just reply to the user.
 
 Rules :
@@ -27,7 +28,7 @@ MAX_AGENT_CALLS = 4
 class Route(BaseModel):
     """who should handle the message."""
 
-    next_agent: Literal["bank", "tag", "expense"]
+    next_agent: Literal["bank", "tag", "expense", "report"]
     task: str = Field(default="", description="What the agent must do, with all names and amounts.")
 
 

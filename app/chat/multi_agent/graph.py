@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.chat.multi_agent.bank_agent import build_bank_agent
 from app.chat.multi_agent.expense_agent import build_expense_agent
 from app.chat.multi_agent.memory import checkpointer
+from app.chat.multi_agent.report_agent import build_report_agent
 from app.chat.multi_agent.specialist import as_node
 from app.chat.multi_agent.state import ChatState
 from app.chat.multi_agent.superviser import build_superviser
@@ -15,7 +16,7 @@ def pick_next(state: ChatState) -> str:
     return state["next_agent"]
 
 
-async def build_multi_agent_graph(db: AsyncSession, user_id: str):
+async def build_multi_agent_graph(db: AsyncSession, user_id: str, export_box: dict):
     llm = await get_llm(db)  # it can be groq, openai, anthropic, etc
 
     builder = StateGraph(ChatState)
@@ -23,19 +24,15 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str):
     builder.add_node("bank", as_node(build_bank_agent(llm, db, user_id)))
     builder.add_node("tag", as_node(build_tag_agent(llm, db, user_id)))
     builder.add_node("expense", as_node(build_expense_agent(llm, db, user_id)))
+    builder.add_node("report", as_node(build_report_agent(llm, db, user_id, export_box)))
 
     builder.add_edge(START, "superviser")
     builder.add_conditional_edges(
-        "superviser", pick_next, 
-        {
-            "bank": "bank", 
-            "tag": "tag",
-            "expense": "expense",
-            "finish": END
-        }
+        "superviser", pick_next, {"bank": "bank", "tag": "tag", "expense": "expense", "report": "report", "finish": END}
     )
     builder.add_edge("bank", "superviser")
     builder.add_edge("tag", "superviser")
     builder.add_edge("expense", "superviser")
+    builder.add_edge("report", "superviser")
 
     return builder.compile(checkpointer=checkpointer)
