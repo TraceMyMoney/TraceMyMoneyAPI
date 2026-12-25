@@ -9,6 +9,7 @@ You are the superviser of an expense tracker assitant.
 Choose who handles the user's last message:
 - bank: anything about the bank accounts or balances.
 - tag: anything about the expense tags
+- expense: anything about the expenses
 - anything else, or no work left: do not use the Route, just reply to the user.
 
 Rules :
@@ -26,7 +27,7 @@ MAX_AGENT_CALLS = 4
 class Route(BaseModel):
     """who should handle the message."""
 
-    next_agent: Literal["bank", "tag"]
+    next_agent: Literal["bank", "tag", "expense"]
     task: str = Field(default="", description="What the agent must do, with all names and amounts.")
 
 

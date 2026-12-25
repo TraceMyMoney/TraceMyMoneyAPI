@@ -2,6 +2,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chat.multi_agent.bank_agent import build_bank_agent
+from app.chat.multi_agent.expense_agent import build_expense_agent
 from app.chat.multi_agent.memory import checkpointer
 from app.chat.multi_agent.specialist import as_node
 from app.chat.multi_agent.state import ChatState
@@ -21,6 +22,7 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str):
     builder.add_node("superviser", build_superviser(llm))
     builder.add_node("bank", as_node(build_bank_agent(llm, db, user_id)))
     builder.add_node("tag", as_node(build_tag_agent(llm, db, user_id)))
+    builder.add_node("expense", as_node(build_expense_agent(llm, db, user_id)))
 
     builder.add_edge(START, "superviser")
     builder.add_conditional_edges(
@@ -28,10 +30,12 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str):
         {
             "bank": "bank", 
             "tag": "tag",
+            "expense": "expense",
             "finish": END
         }
     )
     builder.add_edge("bank", "superviser")
     builder.add_edge("tag", "superviser")
+    builder.add_edge("expense", "superviser")
 
     return builder.compile(checkpointer=checkpointer)
