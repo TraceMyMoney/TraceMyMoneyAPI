@@ -1,14 +1,14 @@
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.chat.multi_agent.bank_agent import build_bank_agent
-from app.chat.multi_agent.expense_agent import build_expense_agent
+from app.chat.multi_agent.agents.bank_agent import build_bank_agent
+from app.chat.multi_agent.agents.expense_agent import build_expense_agent
+from app.chat.multi_agent.agents.report_agent import build_report_agent
+from app.chat.multi_agent.agents.superviser import build_superviser
+from app.chat.multi_agent.agents.tag_agent import build_tag_agent
 from app.chat.multi_agent.memory import checkpointer
-from app.chat.multi_agent.report_agent import build_report_agent
 from app.chat.multi_agent.specialist import as_node
 from app.chat.multi_agent.state import ChatState
-from app.chat.multi_agent.superviser import build_superviser
-from app.chat.multi_agent.tag_agent import build_tag_agent
 from app.core.llm import get_llm
 
 
