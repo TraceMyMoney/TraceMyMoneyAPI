@@ -3,8 +3,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chat.multi_agent.bank_agent import build_bank_agent
 from app.chat.multi_agent.memory import checkpointer
+from app.chat.multi_agent.specialist import as_node
 from app.chat.multi_agent.state import ChatState
 from app.chat.multi_agent.superviser import build_superviser
+from app.chat.multi_agent.tag_agent import build_tag_agent
 from app.core.llm import get_llm
 
 
@@ -17,10 +19,19 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str):
 
     builder = StateGraph(ChatState)
     builder.add_node("superviser", build_superviser(llm))
-    builder.add_node("bank", build_bank_agent(llm, db, user_id))
+    builder.add_node("bank", as_node(build_bank_agent(llm, db, user_id)))
+    builder.add_node("tag", as_node(build_tag_agent(llm, db, user_id)))
 
     builder.add_edge(START, "superviser")
-    builder.add_conditional_edges("superviser", pick_next, {"bank": "bank", "finish": END})
-    builder.add_edge("bank", END)
+    builder.add_conditional_edges(
+        "superviser", pick_next, 
+        {
+            "bank": "bank", 
+            "tag": "tag",
+            "finish": END
+        }
+    )
+    builder.add_edge("bank", "superviser")
+    builder.add_edge("tag", "superviser")
 
     return builder.compile(checkpointer=checkpointer)

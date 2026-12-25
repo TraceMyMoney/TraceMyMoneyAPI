@@ -22,14 +22,15 @@ async def main(user_id: str):
         question = input("\nyou: ").strip()
         if question in ("", "exit"):
             break
-        result = await run_turn(user_id, {"messages": [("user", question)]})
+        result = await run_turn(user_id, {"messages": [("human", question)]})
 
         while result.get("__interrupt__"):
             print("approve?", result["__interrupt__"][0].value["summary"])
             decision = "approve" if input("y/n: ").strip() == "y" else "reject"
             result = await run_turn(user_id, Command(resume=decision))
 
-        print(f"{result['next_agent']}: {result['messages'][-1].content}")
+        # print(f"{result['next_agent']}: {result['messages'][-1].content}")
+        print(f"bot: {result['messages'][-1].content}")
     await engine.dispose()
 
 
