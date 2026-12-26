@@ -13,6 +13,7 @@ Use Plan once, listing every job needed for user's latest message:
 - tag: anything about expense tags
 - expense: anything about expenses, topups, transfers or spending
 - report: downloading or emailing expenses as a PDF or CSV file
+- preference: dark mode, privacy mode, page size or the order of bank accounts
 
 Rules:
 - One job for each things the user asked. Never add a job they did not ask for.
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 class Job(BaseModel):
     """One piece of work for one agent."""
 
-    next_agent: Literal["bank", "tag", "expense", "report"]
+    next_agent: Literal["bank", "tag", "expense", "report", "preference"]
     task: str = Field(default="", description="What the agent must do, with all names and amounts.")
 
 

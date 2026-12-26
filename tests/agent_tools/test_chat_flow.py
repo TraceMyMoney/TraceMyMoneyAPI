@@ -286,3 +286,14 @@ async def test_remaining_job_runs_after_an_approval(client, chat_headers, create
 
     assert reply["agents"] == ["expense", "tag"]
     assert reply["answer"] == "Added lunch.\n\nYour tags."
+
+
+async def test_preference_agent_changes_a_setting(client, chat_headers, multi_agent, llm, thread_id, test_db):
+    llm.script = [_plan("preference"), _call("set_dark_mode", enabled=True), _say("Dark mode is on.")]
+
+    reply = await _chat(client, chat_headers, thread_id, question="turn on dark mode")
+
+    assert reply["agents"] == ["preference"]
+    assert reply["answer"] == "Dark mode is on."
+    stored = (await test_db.execute(select(user_preferences.c.is_dark_mode))).scalar_one()
+    assert stored is True
