@@ -15,6 +15,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 from sqlalchemy import func, select, text
 
+from app.app_settings.service import AppSettingsService
 from app.chat.tools import build_tools
 from app.core import jev_insights
 from app.core import llm as llm_module
@@ -33,7 +34,7 @@ class FakeLLM(BaseChatModel):
         return "fake"
 
     def bind_tools(self, tools, **kwargs):
-        self.tools_seen.append([t.name for t in tools])
+        self.tools_seen.append([getattr(t, "name", None) or t.__name__ for t in tools])
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
@@ -232,3 +233,56 @@ async def test_llm_errors_become_a_friendly_message(client, chat_headers, llm, t
     llm.script = [RuntimeError("raw provider details")]
     result = await _chat(client, chat_headers, thread_id, question="hi")
     assert result["answer"] == "Sorry, something went wrong. Please try again in a moment."
+
+
+# ---- multi-agent chat ----
+
+
+@pytest.fixture
+async def multi_agent(test_db):
+    await AppSettingsService(test_db).set_feature_flags({"multi_agent_chat_enabled": True})
+
+
+def _plan(*agent_names):
+    return _call("Plan", jobs=[{"next_agent": name, "task": f"list the {name}s"} for name in agent_names])
+
+
+async def test_two_jobs_run_once_each(client, chat_headers, multi_agent, llm, thread_id):
+    llm.script = [_plan("bank", "tag"), _say("Your banks."), _say("Your tags.")]
+
+    reply = await _chat(client, chat_headers, thread_id, question="show my banks and my tags")
+
+    assert reply["agents"] == ["bank", "tag"]
+    assert reply["answer"] == "Your banks.\n\nYour tags."
+    assert len(llm.calls) == 3  # one plan and one call for each agent
+
+
+async def test_greeting_uses_no_agent(client, chat_headers, multi_agent, llm, thread_id):
+    llm.script = [_say("Hello!")]
+
+    reply = await _chat(client, chat_headers, thread_id, question="hi")
+
+    assert reply["agents"] == []
+    assert reply["answer"] == "Hello!"
+
+
+async def test_agents_of_an_earlier_message_are_not_reported_again(client, chat_headers, multi_agent, llm, thread_id):
+    llm.script = [_plan("bank"), _say("Your banks."), _plan("tag"), _say("Your tags.")]
+
+    await _chat(client, chat_headers, thread_id, question="show my banks")
+    reply = await _chat(client, chat_headers, thread_id, question="show my tags")
+
+    assert reply["agents"] == ["tag"]
+    assert reply["answer"] == "Your tags."
+
+
+async def test_remaining_job_runs_after_an_approval(client, chat_headers, created_bank, multi_agent, llm, thread_id):
+    llm.script = [_plan("expense", "tag"), _lunch(), _say("Added lunch."), _say("Your tags.")]
+
+    asked = await _chat(client, chat_headers, thread_id, question="add 150 lunch in Chase and show my tags")
+    assert asked["pending_confirmation"] is True
+
+    reply = await _chat(client, chat_headers, thread_id, confirm=True)
+
+    assert reply["agents"] == ["expense", "tag"]
+    assert reply["answer"] == "Added lunch.\n\nYour tags."
