@@ -4,6 +4,7 @@ from typing import Literal
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 
+from app.chat.multi_agent.guards.topic import is_on_topic
 from app.chat.multi_agent.state import ChatState
 
 SUPERVISOR_PROMPT = """
@@ -20,7 +21,11 @@ Rules:
 - Put all names, amounts and dates in the task.
 - Earlier requests are already completed. Do not plan them again.
 - For greetings, or if no agent can help, do not use the plan. Just reply.
+- If your last message asked a question, the user's reply finishes that earlier request. Plan it with all its details.
+- Never ask the user for details yourself. If something is missing, still plan the job: the agent knows today's date and will ask if it needs to.
 """.strip()
+
+OUT_OF_SCOPE_REPLY = "I can only help with your banks, expenses, tags, reports and display settings."
 
 
 MAX_AGENT_CALLS = 4
@@ -51,15 +56,19 @@ def get_current_turn_replies(messages: list) -> list:
 
 
 def filter_previous_turn_replies(messages: list) -> list:
-    """return every user message, plus the replies to the latest one"""
-    latest_user_message_index = max(i for i, m in enumerate(messages) if m.type == "human")
+    """Keep every user message, the last reply before the newest one, and the newest turn."""
+    user_indexes = [i for i, m in enumerate(messages) if m.type == "human"]
+    latest_index = user_indexes[-1]
+    previous_index = user_indexes[-2] if len(user_indexes) > 1 else None
+
     filtered_messages = []
     for index, message in enumerate(messages):
-        if index >= latest_user_message_index:
+        if index >= latest_index - 1:
             filtered_messages.append(message)
         elif message.type == "human":
             filtered_messages.append(message)
-            filtered_messages.append(AIMessage("This request has already been completed"))
+            if index != previous_index:
+                filtered_messages.append(AIMessage("This request has already been completed"))
     return filtered_messages
 
 
@@ -69,6 +78,10 @@ def build_supervisor(llm):
     async def supervisor(state: ChatState) -> dict:
         is_new_request = state["messages"][-1].type == "human"
         if is_new_request:
+            message = state["messages"][-1].content
+            previous_reply = state["messages"][-2].content if len(state["messages"]) > 1 else ""
+            if not await is_on_topic(llm, message, previous_reply):
+                return {"next_agent": "finish", "messages": [("ai", OUT_OF_SCOPE_REPLY)]}
             conversation = filter_previous_turn_replies(state["messages"])
             response = await planner.ainvoke([["system", SUPERVISOR_PROMPT], *conversation])
             if not response.tool_calls:
