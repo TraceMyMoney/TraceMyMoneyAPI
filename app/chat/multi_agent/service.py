@@ -1,5 +1,6 @@
 import logging
 
+from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,6 +8,8 @@ from app.chat.agent.memory import scoped_thread_id
 from app.chat.agent.response import extract_response, friendly_error
 from app.chat.fast_path import try_fast_path
 from app.chat.multi_agent.graph import build_multi_agent_graph
+from app.core.llm import current_model, current_provider
+from app.core.llm_metrics import record_request
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +23,14 @@ def get_invoked_agent_names(messages: list) -> list[str]:
         if msg.type == "ai" and msg.name:
             names.append(msg.name)
     return names[::-1]  # return the original order
+
+
+def record_token_usage(usage_by_model: dict) -> None:
+    """Save the tokens used by all the AI calls of one request."""
+    input_tokens = sum(usage["input_tokens"] for usage in usage_by_model.values())
+    output_tokens = sum(usage["output_tokens"] for usage in usage_by_model.values())
+    if input_tokens or output_tokens:
+        record_request(current_provider(), current_model(), input_tokens, output_tokens, None)
 
 
 class MultiAgentChatService:
@@ -56,7 +67,11 @@ class MultiAgentChatService:
 
     async def _events(self, user_id: str, thread_id: str, graph_input):
         export_box: dict = {}
-        config = {"configurable": {"thread_id": scoped_thread_id(user_id, thread_id)}}
+        usage_counter = UsageMetadataCallbackHandler()
+        config = {
+            "configurable": {"thread_id": scoped_thread_id(user_id, thread_id)},
+            "callbacks": [usage_counter],
+        }
         try:
             graph = await build_multi_agent_graph(self.db, user_id, export_box)
             if isinstance(graph_input, Command):
@@ -78,6 +93,8 @@ class MultiAgentChatService:
             logger.exception("Multi agent chat failed")
             yield {"type": "result", "answer": friendly_error(e), "pending_confirmation": False, "risk": None}
             return
+        finally:
+            record_token_usage(usage_counter.usage_metadata)
 
         response["agents"] = get_invoked_agent_names(result["messages"])
         if export_box:

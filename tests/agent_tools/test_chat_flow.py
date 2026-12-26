@@ -16,6 +16,7 @@ from pydantic import Field
 from sqlalchemy import func, select, text
 
 from app.app_settings.service import AppSettingsService
+from app.chat.multi_agent import service as multi_agent_service
 from app.chat.tools import build_tools
 from app.core import jev_insights
 from app.core import llm as llm_module
@@ -297,3 +298,20 @@ async def test_preference_agent_changes_a_setting(client, chat_headers, multi_ag
     assert reply["answer"] == "Dark mode is on."
     stored = (await test_db.execute(select(user_preferences.c.is_dark_mode))).scalar_one()
     assert stored is True
+
+
+async def test_tokens_of_every_ai_call_are_recorded(client, chat_headers, multi_agent, llm, thread_id, monkeypatch):
+    recorded = []
+    monkeypatch.setattr(multi_agent_service, "record_request", lambda *args: recorded.append(args))
+
+    def counted(message):
+        message.usage_metadata = {"input_tokens": 10, "output_tokens": 1, "total_tokens": 11}
+        message.response_metadata = {"model_name": "fake"}
+        return message
+
+    llm.script = [counted(_plan("bank", "tag")), counted(_say("Banks.")), counted(_say("Tags."))]
+
+    await _chat(client, chat_headers, thread_id, question="show my banks and my tags")
+
+    ((_, _, input_tokens, output_tokens, _),) = recorded
+    assert (input_tokens, output_tokens) == (30, 3)
