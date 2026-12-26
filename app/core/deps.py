@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.app_settings.service import AppSettingsService
 from app.auth.service import AccountEmailService
 from app.bank.service import BankService
+from app.chat.multi_agent.service import MultiAgentChatService
 from app.chat.service import AgentChatService
 from app.core.database import get_postgres_session
 from app.core.security import decode_access_token
@@ -66,6 +67,9 @@ async def get_app_settings_service(db: AsyncSession = Depends(get_db)) -> AppSet
 
 
 async def get_chat_service(db: AsyncSession = Depends(get_db)) -> AgentChatService:
+    flags = await AppSettingsService(db).get_feature_flags()
+    if flags["multi_agent_chat_enabled"]:
+        return MultiAgentChatService(db)
     return AgentChatService(db)
 
 
@@ -157,4 +161,4 @@ IngestServiceDep = Annotated[IngestService, Depends(get_ingest_service)]
 IngestUser = Annotated[str, Depends(get_ingest_user_id)]
 OAuthServiceDep = Annotated[OAuthService, Depends(get_oauth_service)]
 AppSettingsServiceDep = Annotated[AppSettingsService, Depends(get_app_settings_service)]
-ChatServiceDep = Annotated[AgentChatService, Depends(get_chat_service)]
+ChatServiceDep = Annotated[AgentChatService | MultiAgentChatService, Depends(get_chat_service)]

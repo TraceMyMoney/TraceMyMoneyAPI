@@ -43,3 +43,6 @@ class ChatResponse(BaseModel):
     risk: ChatRisk | None = None
     # Only set when this turn called export_expenses - see ChatDownload.
     download: ChatDownload | None = None
+
+    # which agent worked on this reply (multi-agent chat only)
+    agents: list[str] = []
