@@ -26,6 +26,7 @@ class AiConfig(BaseModel):
 class FeatureFlags(BaseModel):
     jev_fast_path_enabled: bool = True
     voice_input_enabled: bool = True
+    multi_agent_chat_enabled: bool = False
 
 
 class ProviderKeyStatus(BaseModel):

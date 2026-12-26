@@ -28,6 +28,7 @@ DEFAULT_AI_CONFIG = {
 DEFAULT_FEATURE_FLAGS = {
     "jev_fast_path_enabled": True,
     "voice_input_enabled": True,
+    "multi_agent_chat_enabled": False,
 }
 
 

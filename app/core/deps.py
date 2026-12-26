@@ -16,6 +16,7 @@ from app.oauth.service import OAuthService
 from app.user.schema import UserModel
 from app.user.service import UserService
 from app.user_preference.service import UserPreferenceService
+from app.chat.multi_agent.service import MultiAgentChatService
 
 
 async def get_db(session: AsyncSession = Depends(get_postgres_session)) -> AsyncSession:
@@ -66,6 +67,9 @@ async def get_app_settings_service(db: AsyncSession = Depends(get_db)) -> AppSet
 
 
 async def get_chat_service(db: AsyncSession = Depends(get_db)) -> AgentChatService:
+    flags = await AppSettingsService(db).get_feature_flags()
+    if flags["multi_agent_chat_enabled"]:
+        return MultiAgentChatService(db)
     return AgentChatService(db)
 
 
@@ -157,4 +161,4 @@ IngestServiceDep = Annotated[IngestService, Depends(get_ingest_service)]
 IngestUser = Annotated[str, Depends(get_ingest_user_id)]
 OAuthServiceDep = Annotated[OAuthService, Depends(get_oauth_service)]
 AppSettingsServiceDep = Annotated[AppSettingsService, Depends(get_app_settings_service)]
-ChatServiceDep = Annotated[AgentChatService, Depends(get_chat_service)]
+ChatServiceDep = Annotated[AgentChatService | MultiAgentChatService, Depends(get_chat_service)]
