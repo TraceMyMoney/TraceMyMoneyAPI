@@ -65,7 +65,7 @@ class MultiAgentChatService:
                     yield {"type": "agent", "name": agent_name}
 
             async for update in graph.astream(graph_input, config=config, stream_mode="updates"):
-                next_agent = (update.get("superviser") or {}).get("next_agent")
+                next_agent = (update.get("supervisor") or {}).get("next_agent")
                 if next_agent and next_agent != "finish":
                     yield {"type": "agent", "name": next_agent}
 

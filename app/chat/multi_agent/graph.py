@@ -4,15 +4,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.chat.multi_agent.agents.bank_agent import build_bank_agent
 from app.chat.multi_agent.agents.expense_agent import build_expense_agent
 from app.chat.multi_agent.agents.report_agent import build_report_agent
-from app.chat.multi_agent.agents.superviser import build_superviser
+from app.chat.multi_agent.agents.supervisor import build_supervisor
 from app.chat.multi_agent.agents.tag_agent import build_tag_agent
 from app.chat.multi_agent.memory import checkpointer
-from app.chat.multi_agent.specialist import as_node
+from app.chat.multi_agent.specialist import create_agent_node
 from app.chat.multi_agent.state import ChatState
 from app.core.llm import get_llm
 
 
-def pick_next(state: ChatState) -> str:
+def select_next_node(state: ChatState) -> str:
     return state["next_agent"]
 
 
@@ -20,19 +20,21 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str, export_box: di
     llm = await get_llm(db)  # it can be groq, openai, anthropic, etc
 
     builder = StateGraph(ChatState)
-    builder.add_node("superviser", build_superviser(llm))
-    builder.add_node("bank", as_node(build_bank_agent(llm, db, user_id)))
-    builder.add_node("tag", as_node(build_tag_agent(llm, db, user_id)))
-    builder.add_node("expense", as_node(build_expense_agent(llm, db, user_id)))
-    builder.add_node("report", as_node(build_report_agent(llm, db, user_id, export_box)))
+    builder.add_node("supervisor", build_supervisor(llm))
+    builder.add_node("bank", create_agent_node(build_bank_agent(llm, db, user_id)))
+    builder.add_node("tag", create_agent_node(build_tag_agent(llm, db, user_id)))
+    builder.add_node("expense", create_agent_node(build_expense_agent(llm, db, user_id)))
+    builder.add_node("report", create_agent_node(build_report_agent(llm, db, user_id, export_box)))
 
-    builder.add_edge(START, "superviser")
+    builder.add_edge(START, "supervisor")
     builder.add_conditional_edges(
-        "superviser", pick_next, {"bank": "bank", "tag": "tag", "expense": "expense", "report": "report", "finish": END}
+        "supervisor",
+        select_next_node,
+        {"bank": "bank", "tag": "tag", "expense": "expense", "report": "report", "finish": END},
     )
-    builder.add_edge("bank", "superviser")
-    builder.add_edge("tag", "superviser")
-    builder.add_edge("expense", "superviser")
-    builder.add_edge("report", "superviser")
+    builder.add_edge("bank", "supervisor")
+    builder.add_edge("tag", "supervisor")
+    builder.add_edge("expense", "supervisor")
+    builder.add_edge("report", "supervisor")
 
     return builder.compile(checkpointer=checkpointer)

@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 
 from app.chat.multi_agent.state import ChatState
 
-SUPERVISER_PROMPT = """
-You are the superviser of an expense tracker assitant.
+SUPERVISOR_PROMPT = """
+You are the supervisor of an expense tracker assistant.
 Use Plan once, listing every job needed for user's latest message:
 - bank: anything about bank accounts or balances
 - tag: anything about expense tags
@@ -62,20 +62,20 @@ def filter_previous_turn_replies(messages: list) -> list:
     return filtered_messages
 
 
-def build_superviser(llm):
+def build_supervisor(llm):
     planner = llm.bind_tools([Plan])
 
-    async def superviser(state: ChatState) -> dict:
+    async def supervisor(state: ChatState) -> dict:
         is_new_request = state["messages"][-1].type == "human"
         if is_new_request:
             conversation = filter_previous_turn_replies(state["messages"])
-            response = await planner.ainvoke([["system", SUPERVISER_PROMPT], *conversation])
+            response = await planner.ainvoke([["system", SUPERVISOR_PROMPT], *conversation])
             if not response.tool_calls:
                 return {"next_agent": "finish", "messages": [("ai", response.content)]}
             jobs = [job.model_dump() for tool_call in response.tool_calls for job in Plan(**tool_call["args"]).jobs][
                 :MAX_AGENT_CALLS
             ]
-            logger.info(f"[superviser] plan: {[job['next_agent'] for job in jobs]}")
+            logger.info(f"[supervisor] plan: {[job['next_agent'] for job in jobs]}")
         else:
             jobs = state["pending_jobs"]
 
@@ -90,4 +90,4 @@ def build_superviser(llm):
         answer = "\n\n".join(reply.content for reply in replies) or "Sorry, I could not work out what to do."
         return {"next_agent": "finish", "messages": [("ai", answer)]}
 
-    return superviser
+    return supervisor
