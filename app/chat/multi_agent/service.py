@@ -11,6 +11,17 @@ from app.chat.multi_agent.graph import build_multi_agent_graph
 logger = logging.getLogger(__name__)
 
 
+def get_invoked_agent_names(messages: list) -> list[str]:
+    """Names of the agents that replied to the ruser's last message."""
+    names = []
+    for msg in reversed(messages):
+        if msg.type == "human":
+            break
+        if msg.type == "ai" and msg.name:
+            names.append(msg.name)
+    return names[::-1]  # return the original order
+
+
 class MultiAgentChatService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -34,6 +45,7 @@ class MultiAgentChatService:
             logger.exception("Multi agent chat failed")
             return {"answer": friendly_error(e), "pending_confirmation": False, "risk": None}
         response = await extract_response(result)
+        response["agents"] = get_invoked_agent_names(result["messages"])
         if export_box:
             response["download"] = export_box
         return response

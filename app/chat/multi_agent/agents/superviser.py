@@ -1,5 +1,6 @@
 from typing import Literal
 
+from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 
 from app.chat.multi_agent.state import ChatState
@@ -19,6 +20,8 @@ Rules :
 - Never repeat a task that is done, failed or was cancelled by the user.
 - When all work is done, your reply must include every agent's result.
 - Never make up the user's data. If no agent can help, say so !
+- Earlier answers in this chat may be out of date. When the user asks for
+  data again, send that to the agent again. Never copy it from earlier message.
 """.strip()
 
 
@@ -32,7 +35,7 @@ class Route(BaseModel):
     task: str = Field(default="", description="What the agent must do, with all names and amounts.")
 
 
-def agent_replies_since_last_question(messages: list) -> list:
+def get_current_turn_replies(messages: list) -> list:
     answers = []
     for message in reversed(messages):
         if message.type == "human":
@@ -41,12 +44,29 @@ def agent_replies_since_last_question(messages: list) -> list:
     return answers[::-1]
 
 
+def filter_previous_turn_replies(messages: list) -> list:
+    """return every user message, plus the replies to the latest one"""
+    latest_user_message_index = max(i for i, m in enumerate(messages) if m.type == "human")
+    filtered_messages = []
+    for index, message in enumerate(messages):
+        if index >= latest_user_message_index:
+            filtered_messages.append(message)
+        elif message.type == "human":
+            filtered_messages.append(message)
+            filtered_messages.append(AIMessage("This request has already been completed"))
+    return filtered_messages
+
+
 def build_superviser(llm):
     router_agent = llm.bind_tools([Route])
 
     async def superviser(state: ChatState) -> dict:
-        messages = [("system", SUPERVISER_PROMPT), *state["messages"]]
-        answers = agent_replies_since_last_question(state["messages"])
+        # messages = [("system", SUPERVISER_PROMPT), *filter_previous_turn_replies(state["messages"])]
+        answers = get_current_turn_replies(state["messages"])
+        conversation = filter_previous_turn_replies(state["messages"])
+        if answers:
+            conversation = state["messages"][-(len(answers) + 1) :]
+        messages = [("system", SUPERVISER_PROMPT), *conversation]
 
         if len(answers) >= MAX_AGENT_CALLS:
             return {"next_agent": "finish"}
@@ -56,8 +76,8 @@ def build_superviser(llm):
                 (
                     "human",
                     "The agent has answered, but the user cannot see that answer. "
-                    "If something is left to do, use Route."
-                    "If not, write the full answer using only what the agents said."
+                    "If something is left to do, use Route. "
+                    "If not, write the full answer using only what the agents said.",
                 )
             )
 
