@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 
 from langchain_core.messages import AIMessage
@@ -22,6 +23,8 @@ Rules:
 
 
 MAX_AGENT_CALLS = 4
+
+logger = logging.getLogger(__name__)
 
 
 class Job(BaseModel):
@@ -72,7 +75,7 @@ def build_superviser(llm):
             jobs = [job.model_dump() for tool_call in response.tool_calls for job in Plan(**tool_call["args"]).jobs][
                 :MAX_AGENT_CALLS
             ]
-            print(f"[superviser] plan: {[job['next_agent'] for job in jobs]}")
+            logger.info(f"[superviser] plan: {[job['next_agent'] for job in jobs]}")
         else:
             jobs = state["pending_jobs"]
 
