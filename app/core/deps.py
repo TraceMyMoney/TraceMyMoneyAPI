@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.app_settings.service import AppSettingsService
 from app.auth.service import AccountEmailService
 from app.bank.service import BankService
+from app.chat.multi_agent.service import MultiAgentChatService
 from app.chat.service import AgentChatService
 from app.core.database import get_postgres_session
 from app.core.security import decode_access_token
@@ -16,7 +17,6 @@ from app.oauth.service import OAuthService
 from app.user.schema import UserModel
 from app.user.service import UserService
 from app.user_preference.service import UserPreferenceService
-from app.chat.multi_agent.service import MultiAgentChatService
 
 
 async def get_db(session: AsyncSession = Depends(get_postgres_session)) -> AsyncSession:

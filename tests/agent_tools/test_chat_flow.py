@@ -127,7 +127,7 @@ def _seen(messages):
 async def test_answer_and_memory_of_earlier_turns(client, chat_headers, llm, thread_id):
     llm.script = [_say("Hello!"), _say("You said hi.")]
     first = await _chat(client, chat_headers, thread_id, question="hi")
-    assert first == {"answer": "Hello!", "pending_confirmation": False, "risk": None, "download": None}
+    assert first == {"answer": "Hello!", "pending_confirmation": False, "risk": None, "download": None, "agents": []}
     await _chat(client, chat_headers, thread_id, question="what did I say?")
     assert _seen(llm.calls[1]) == ["hi", "Hello!", "what did I say?"]
 

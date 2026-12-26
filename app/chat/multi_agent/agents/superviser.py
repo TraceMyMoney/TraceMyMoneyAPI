@@ -7,32 +7,34 @@ from app.chat.multi_agent.state import ChatState
 
 SUPERVISER_PROMPT = """
 You are the superviser of an expense tracker assitant.
-Choose who handles the user's last message:
-- bank: anything about the bank accounts or balances.
-- tag: anything about the expense tags
-- expense: anything about the expenses
+Use Plan once, listing every job needed for user's latest message:
+- bank: anything about bank accounts or balances
+- tag: anything about expense tags
+- expense: anything about expenses, topups, transfers or spending
 - report: downloading or emailing expenses as a PDF or CSV file
-- anything else, or no work left: do not use the Route, just reply to the user.
 
-Rules :
-- Give one agent one task at a time. If the use asked for two things,
-  choose the second agent after the first one has answered.
-- Never repeat a task that is done, failed or was cancelled by the user.
-- When all work is done, your reply must include every agent's result.
-- Never make up the user's data. If no agent can help, say so !
-- Earlier answers in this chat may be out of date. When the user asks for
-  data again, send that to the agent again. Never copy it from earlier message.
+Rules:
+- One job for each things the user asked. Never add a job they did not ask for.
+- Put all names, amounts and dates in the task.
+- Earlier requests are already completed. Do not plan them again.
+- For greetings, or if no agent can help, do not use the plan. Just reply.
 """.strip()
 
 
 MAX_AGENT_CALLS = 4
 
 
-class Route(BaseModel):
-    """who should handle the message."""
+class Job(BaseModel):
+    """One piece of work for one agent."""
 
     next_agent: Literal["bank", "tag", "expense", "report"]
     task: str = Field(default="", description="What the agent must do, with all names and amounts.")
+
+
+class Plan(BaseModel):
+    """Every job needed for the user's latest message, in order."""
+
+    jobs: list[Job]
 
 
 def get_current_turn_replies(messages: list) -> list:
@@ -58,36 +60,31 @@ def filter_previous_turn_replies(messages: list) -> list:
 
 
 def build_superviser(llm):
-    router_agent = llm.bind_tools([Route])
+    planner = llm.bind_tools([Plan])
 
     async def superviser(state: ChatState) -> dict:
-        # messages = [("system", SUPERVISER_PROMPT), *filter_previous_turn_replies(state["messages"])]
-        answers = get_current_turn_replies(state["messages"])
-        conversation = filter_previous_turn_replies(state["messages"])
-        if answers:
-            conversation = state["messages"][-(len(answers) + 1) :]
-        messages = [("system", SUPERVISER_PROMPT), *conversation]
+        is_new_request = state["messages"][-1].type == "human"
+        if is_new_request:
+            conversation = filter_previous_turn_replies(state["messages"])
+            response = await planner.ainvoke([["system", SUPERVISER_PROMPT], *conversation])
+            if not response.tool_calls:
+                return {"next_agent": "finish", "messages": [("ai", response.content)]}
+            jobs = [job.model_dump() for tool_call in response.tool_calls for job in Plan(**tool_call["args"]).jobs][
+                :MAX_AGENT_CALLS
+            ]
+            print(f"[superviser] plan: {[job['next_agent'] for job in jobs]}")
+        else:
+            jobs = state["pending_jobs"]
 
-        if len(answers) >= MAX_AGENT_CALLS:
+        if jobs:
+            job, *remaining_jobs = jobs
+            return {"next_agent": job["next_agent"], "task": job["task"], "pending_jobs": remaining_jobs}
+
+        replies = get_current_turn_replies(state["messages"])
+        if len(replies) == 1:
             return {"next_agent": "finish"}
 
-        if answers:
-            messages.append(
-                (
-                    "human",
-                    "The agent has answered, but the user cannot see that answer. "
-                    "If something is left to do, use Route. "
-                    "If not, write the full answer using only what the agents said.",
-                )
-            )
-
-        response = await router_agent.ainvoke(messages)
-        if not response.tool_calls:
-            print("[superviser] Finish !")
-            return {"next_agent": "finish", "messages": [("ai", response.content)]}
-
-        route = Route(**response.tool_calls[0]["args"])
-        print(f"[superviser] {route.next_agent}: {route.task}")
-        return {"next_agent": route.next_agent, "task": route.task}
+        answer = "\n\n".join(reply.content for reply in replies) or "Sorry, I could not work out what to do."
+        return {"next_agent": "finish", "messages": [("ai", answer)]}
 
     return superviser
