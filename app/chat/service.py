@@ -81,3 +81,9 @@ class AgentChatService:
             return {"answer": friendly_error(e), "pending_confirmation": False, "risk": None}
         record_turn_token_usage(prior_message_count, result, category=None)
         return await extract_response(result)
+
+    async def stream_ask(self, user_id: str, thread_id: str, question: str):
+        yield {"type": "result", **await self.ask(user_id, thread_id, question)}
+
+    async def stream_confirm(self, user_id: str, thread_id: str, approve: bool):
+        yield {"type": "result", **await self.confirm(user_id, thread_id, approve)}

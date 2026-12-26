@@ -36,16 +36,50 @@ class MultiAgentChatService:
         return await self._run(user_id, thread_id, Command(resume="approve" if approve else "reject"))
 
     async def _run(self, user_id: str, thread_id: str, graph_input) -> dict:
+        async for event in self._events(user_id, thread_id, graph_input):
+            pass
+        event.pop("type")  # the last event is always the result
+        return event
+
+    async def stream_ask(self, user_id: str, thread_id: str, question: str):
+        fast_result = await try_fast_path(self.db, user_id, question)
+        if fast_result is not None:
+            yield {"type": "result", **fast_result}
+            return
+        async for event in self._events(user_id, thread_id, {"messages": [("human", question)]}):
+            yield event
+
+    async def stream_confirm(self, user_id: str, thread_id: str, approve: bool):
+        command = Command(resume="approve" if approve else "reject")
+        async for event in self._events(user_id, thread_id, command):
+            yield event
+
+    async def _events(self, user_id: str, thread_id: str, graph_input):
         export_box: dict = {}
         config = {"configurable": {"thread_id": scoped_thread_id(user_id, thread_id)}}
         try:
             graph = await build_multi_agent_graph(self.db, user_id, export_box)
-            result = await graph.ainvoke(graph_input, config=config)
+            if isinstance(graph_input, Command):
+                paused = await graph.aget_state(config)
+                for agent_name in paused.next:
+                    yield {"type": "agent", "name": agent_name}
+
+            async for update in graph.astream(graph_input, config=config, stream_mode="updates"):
+                next_agent = (update.get("superviser") or {}).get("next_agent")
+                if next_agent and next_agent != "finish":
+                    yield {"type": "agent", "name": next_agent}
+
+            state = await graph.aget_state(config)
+            result = dict(state.values)
+            if state.interrupts:
+                result["__interrupt__"] = state.interrupts
+            response = await extract_response(result)
         except Exception as e:
             logger.exception("Multi agent chat failed")
-            return {"answer": friendly_error(e), "pending_confirmation": False, "risk": None}
-        response = await extract_response(result)
+            yield {"type": "result", "answer": friendly_error(e), "pending_confirmation": False, "risk": None}
+            return
+
         response["agents"] = get_invoked_agent_names(result["messages"])
         if export_box:
             response["download"] = export_box
-        return response
+        yield {"type": "result", **response}
