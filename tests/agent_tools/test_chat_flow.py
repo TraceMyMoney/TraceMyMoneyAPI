@@ -17,6 +17,7 @@ from sqlalchemy import func, select, text
 
 from app.app_settings.service import AppSettingsService
 from app.chat.multi_agent import service as multi_agent_service
+from app.chat.multi_agent.agents.supervisor import OUT_OF_SCOPE_REPLY
 from app.chat.tools import build_tools
 from app.core import jev_insights
 from app.core import llm as llm_module
@@ -244,22 +245,26 @@ async def multi_agent(test_db):
     await AppSettingsService(test_db).set_feature_flags({"multi_agent_chat_enabled": True})
 
 
+def _on_topic():
+    return _say("yes")  # the topic check runs before every new message
+
+
 def _plan(*agent_names):
     return _call("Plan", jobs=[{"next_agent": name, "task": f"list the {name}s"} for name in agent_names])
 
 
 async def test_two_jobs_run_once_each(client, chat_headers, multi_agent, llm, thread_id):
-    llm.script = [_plan("bank", "tag"), _say("Your banks."), _say("Your tags.")]
+    llm.script = [_on_topic(), _plan("bank", "tag"), _say("Your banks."), _say("Your tags.")]
 
     reply = await _chat(client, chat_headers, thread_id, question="show my banks and my tags")
 
     assert reply["agents"] == ["bank", "tag"]
     assert reply["answer"] == "Your banks.\n\nYour tags."
-    assert len(llm.calls) == 3  # one plan and one call for each agent
+    assert len(llm.calls) == 4  # the topic check, the plan and one call for each agent
 
 
 async def test_greeting_uses_no_agent(client, chat_headers, multi_agent, llm, thread_id):
-    llm.script = [_say("Hello!")]
+    llm.script = [_on_topic(), _say("Hello!")]
 
     reply = await _chat(client, chat_headers, thread_id, question="hi")
 
@@ -268,7 +273,10 @@ async def test_greeting_uses_no_agent(client, chat_headers, multi_agent, llm, th
 
 
 async def test_agents_of_an_earlier_message_are_not_reported_again(client, chat_headers, multi_agent, llm, thread_id):
-    llm.script = [_plan("bank"), _say("Your banks."), _plan("tag"), _say("Your tags.")]
+    llm.script = [
+        *(_on_topic(), _plan("bank"), _say("Your banks.")),
+        *(_on_topic(), _plan("tag"), _say("Your tags.")),
+    ]
 
     await _chat(client, chat_headers, thread_id, question="show my banks")
     reply = await _chat(client, chat_headers, thread_id, question="show my tags")
@@ -278,7 +286,7 @@ async def test_agents_of_an_earlier_message_are_not_reported_again(client, chat_
 
 
 async def test_remaining_job_runs_after_an_approval(client, chat_headers, created_bank, multi_agent, llm, thread_id):
-    llm.script = [_plan("expense", "tag"), _lunch(), _say("Added lunch."), _say("Your tags.")]
+    llm.script = [_on_topic(), _plan("expense", "tag"), _lunch(), _say("Added lunch."), _say("Your tags.")]
 
     asked = await _chat(client, chat_headers, thread_id, question="add 150 lunch in Chase and show my tags")
     assert asked["pending_confirmation"] is True
@@ -290,7 +298,7 @@ async def test_remaining_job_runs_after_an_approval(client, chat_headers, create
 
 
 async def test_preference_agent_changes_a_setting(client, chat_headers, multi_agent, llm, thread_id, test_db):
-    llm.script = [_plan("preference"), _call("set_dark_mode", enabled=True), _say("Dark mode is on.")]
+    llm.script = [_on_topic(), _plan("preference"), _call("set_dark_mode", enabled=True), _say("Dark mode is on.")]
 
     reply = await _chat(client, chat_headers, thread_id, question="turn on dark mode")
 
@@ -309,9 +317,19 @@ async def test_tokens_of_every_ai_call_are_recorded(client, chat_headers, multi_
         message.response_metadata = {"model_name": "fake"}
         return message
 
-    llm.script = [counted(_plan("bank", "tag")), counted(_say("Banks.")), counted(_say("Tags."))]
+    llm.script = [counted(m) for m in (_on_topic(), _plan("bank", "tag"), _say("Banks."), _say("Tags."))]
 
     await _chat(client, chat_headers, thread_id, question="show my banks and my tags")
 
     ((_, _, input_tokens, output_tokens, _),) = recorded
-    assert (input_tokens, output_tokens) == (30, 3)
+    assert (input_tokens, output_tokens) == (40, 4)
+
+
+async def test_off_topic_message_is_refused_before_planning(client, chat_headers, multi_agent, llm, thread_id):
+    llm.script = [_say("no")]
+
+    reply = await _chat(client, chat_headers, thread_id, question="write python code")
+
+    assert reply["answer"] == OUT_OF_SCOPE_REPLY
+    assert reply["agents"] == []
+    assert len(llm.calls) == 1  # only the topic check
