@@ -4,9 +4,10 @@ explicit ask, only to the account's own address, and in the background."""
 import pytest
 from sqlalchemy import func, select
 
-from app.db.tables import email_jobs
-from app.services.agent.tools import MAX_REPORT_EMAILS_PER_HOUR, build_tools, mask_email
-from app.services.email import worker
+from app.chat.tools import build_tools
+from app.chat.tools.report import MAX_REPORT_EMAILS_PER_HOUR, mask_email
+from app.core.models import email_jobs
+from app.email import worker
 from tests.conftest import TestSessionLocal
 
 

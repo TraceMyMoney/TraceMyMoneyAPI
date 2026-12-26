@@ -8,9 +8,9 @@ with a fake that records what the user would be shown and answers "approve" or
 import pytest
 from sqlalchemy import func, select
 
-from app.db.tables import expense_entry_tags
-from app.services.agent import tools as agent_tools
-from app.services.agent.tools import build_tools
+from app.chat.tools import build_tools
+from app.chat.tools import tag as agent_tools
+from app.core.models import expense_entry_tags
 
 
 class FakeUser:
@@ -214,9 +214,10 @@ async def test_create_refuses_empty_and_duplicate_names_without_asking(
 
 
 def test_tag_tools_are_in_the_tag_category_and_prompt():
-    from app.services.agent.agent_service import _TOOL_CATEGORIES, SYSTEM_PROMPT
+    from app.chat.agent.prompt import SYSTEM_PROMPT
+    from app.chat.tools.registry import TOOL_CATEGORIES
 
-    assert {"create_tag", "rename_tag", "delete_tag"} <= _TOOL_CATEGORIES["tag"]
+    assert {"create_tag", "rename_tag", "delete_tag"} <= TOOL_CATEGORIES["tag"]
     assert "how many" in SYSTEM_PROMPT and "rename_tag" in SYSTEM_PROMPT
 
 

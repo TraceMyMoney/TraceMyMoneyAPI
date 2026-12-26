@@ -55,3 +55,17 @@ def decode_refresh_token(token: str) -> dict | None:
     if payload is None or payload.get("type") != "refresh":
         return None
     return payload
+
+
+def issue_tokens(user) -> tuple[str, str]:
+    """(access token, refresh token) for a signed-in user."""
+    access_token = create_access_token(
+        data={
+            "user_id": user.id,
+            "user_name": user.username,
+            "is_admin": user.is_admin,
+            "chatbot_enabled": user.chatbot_enabled,
+        },
+        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    return access_token, create_refresh_token(data={"user_id": user.id, "user_name": user.username})
