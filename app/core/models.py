@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from app.app_settings.model import app_settings
 from app.auth.model import email_tokens
 from app.bank.model import banks
+from app.chat.threads.model import chat_messages, chat_threads
 from app.core.database import metadata
 from app.email.model import email_jobs
 from app.entry_tag.model import expense_entry_tags
@@ -46,4 +47,6 @@ __all__ = [
     "oauth_tokens",
     "email_tokens",
     "email_jobs",
+    "chat_threads",
+    "chat_messages",
 ]

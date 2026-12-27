@@ -7,7 +7,9 @@ from app.app_settings.service import AppSettingsService
 from app.auth.service import AccountEmailService
 from app.bank.service import BankService
 from app.chat.multi_agent.service import MultiAgentChatService
+from app.chat.recording import RecordedChatService
 from app.chat.service import AgentChatService
+from app.chat.threads.service import ChatThreadService
 from app.core.database import get_postgres_session
 from app.core.security import decode_access_token
 from app.entry_tag.service import EntryTagService
@@ -66,11 +68,14 @@ async def get_app_settings_service(db: AsyncSession = Depends(get_db)) -> AppSet
     return AppSettingsService(db)
 
 
-async def get_chat_service(db: AsyncSession = Depends(get_db)) -> AgentChatService:
+async def get_chat_thread_service(db: AsyncSession = Depends(get_db)) -> ChatThreadService:
+    return ChatThreadService(db)
+
+
+async def get_chat_service(db: AsyncSession = Depends(get_db)) -> RecordedChatService:
     flags = await AppSettingsService(db).get_feature_flags()
-    if flags["multi_agent_chat_enabled"]:
-        return MultiAgentChatService(db)
-    return AgentChatService(db)
+    engine = MultiAgentChatService(db) if flags["multi_agent_chat_enabled"] else AgentChatService(db)
+    return RecordedChatService(engine, ChatThreadService(db))
 
 
 async def get_ingest_user_id(
@@ -161,4 +166,10 @@ IngestServiceDep = Annotated[IngestService, Depends(get_ingest_service)]
 IngestUser = Annotated[str, Depends(get_ingest_user_id)]
 OAuthServiceDep = Annotated[OAuthService, Depends(get_oauth_service)]
 AppSettingsServiceDep = Annotated[AppSettingsService, Depends(get_app_settings_service)]
-ChatServiceDep = Annotated[AgentChatService | MultiAgentChatService, Depends(get_chat_service)]
+ChatThreadServiceDep = Annotated[ChatThreadService, Depends(get_chat_thread_service)]
+ChatServiceDep = Annotated[RecordedChatService, Depends(get_chat_service)]
+
+
+async def require_chatbot_access(current_user: CurrentUser) -> None:
+    if not current_user.chatbot_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The AI chatbot isn't enabled for your account yet.")

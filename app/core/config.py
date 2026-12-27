@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     EMAIL_FROM_NAME: str = environ.get("EMAIL_FROM_NAME", "Stalk My Money")
     # Background email worker (the outbox poller). Tests turn it off.
     EMAIL_WORKER_ENABLED: bool = environ.get("EMAIL_WORKER_ENABLED", "true").lower() not in ("0", "false", "no")
+    CHAT_HISTORY_RETENTION_DAYS: int = 30
 
     class Config:
         env_file = ".env"
