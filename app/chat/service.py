@@ -21,9 +21,9 @@ from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chat.agent.graph import build_graph
-from app.chat.agent.memory import scoped_thread_id
 from app.chat.agent.response import extract_response, friendly_error, record_turn_token_usage
 from app.chat.fast_path import try_fast_path
+from app.core.checkpointer import scoped_thread_id
 from app.core.jev_insights import classify_chat_category
 
 logger = logging.getLogger(__name__)

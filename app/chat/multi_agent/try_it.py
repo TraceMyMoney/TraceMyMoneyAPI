@@ -6,8 +6,8 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from app.chat.agent.memory import scoped_thread_id
 from app.chat.multi_agent.graph import build_multi_agent_graph
+from app.core.checkpointer import scoped_thread_id
 from app.core.database import AsyncSessionLocal, engine
 
 
@@ -37,7 +37,7 @@ async def main(user_id: str):
         print(f"bot: {result['messages'][-1].content}")
         if export_box:
             path = Path(tempfile.gettempdir()) / export_box["filename"]
-            await asyncio.to_thread(path.write_bytes,base64.b64decode(export_box["content_b64"]))
+            await asyncio.to_thread(path.write_bytes, base64.b64decode(export_box["content_b64"]))
             print("file saved !", path)
     await engine.dispose()
 

@@ -4,10 +4,10 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.types import Command
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.chat.agent.memory import scoped_thread_id
 from app.chat.agent.response import extract_response, friendly_error
 from app.chat.fast_path import try_fast_path
 from app.chat.multi_agent.graph import build_multi_agent_graph
+from app.core.checkpointer import multi_agent_thread_id
 from app.core.llm import current_model, current_provider
 from app.core.llm_metrics import record_request
 
@@ -69,7 +69,7 @@ class MultiAgentChatService:
         export_box: dict = {}
         usage_counter = UsageMetadataCallbackHandler()
         config = {
-            "configurable": {"thread_id": scoped_thread_id(user_id, thread_id)},
+            "configurable": {"thread_id": multi_agent_thread_id(user_id, thread_id)},
             "callbacks": [usage_counter],
         }
         try:

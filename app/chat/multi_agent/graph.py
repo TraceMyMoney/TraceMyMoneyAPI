@@ -7,9 +7,9 @@ from app.chat.multi_agent.agents.preference_agent import build_preference_agent
 from app.chat.multi_agent.agents.report_agent import build_report_agent
 from app.chat.multi_agent.agents.supervisor import build_supervisor
 from app.chat.multi_agent.agents.tag_agent import build_tag_agent
-from app.chat.multi_agent.memory import checkpointer
 from app.chat.multi_agent.specialist import create_agent_node
 from app.chat.multi_agent.state import ChatState
+from app.core.checkpointer import get_checkpointer
 from app.core.llm import get_llm
 
 
@@ -32,7 +32,14 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str, export_box: di
     builder.add_conditional_edges(
         "supervisor",
         select_next_node,
-        {"bank": "bank", "tag": "tag", "expense": "expense", "report": "report", "preference": "preference", "finish": END},
+        {
+            "bank": "bank",
+            "tag": "tag",
+            "expense": "expense",
+            "report": "report",
+            "preference": "preference",
+            "finish": END,
+        },
     )
     builder.add_edge("bank", "supervisor")
     builder.add_edge("tag", "supervisor")
@@ -40,4 +47,4 @@ async def build_multi_agent_graph(db: AsyncSession, user_id: str, export_box: di
     builder.add_edge("report", "supervisor")
     builder.add_edge("preference", "supervisor")
 
-    return builder.compile(checkpointer=checkpointer)
+    return builder.compile(checkpointer=get_checkpointer())
