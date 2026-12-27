@@ -16,9 +16,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.api.deps import get_db
-from app.db.tables import metadata
-from main import app
+from app.core.deps import get_db
+from app.core.models import metadata
+from app.main import app
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://smm:smm@localhost:5432/stalk_my_money_test"

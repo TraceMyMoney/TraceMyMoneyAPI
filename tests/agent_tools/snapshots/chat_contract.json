@@ -1,0 +1,954 @@
+{
+  "system_prompt": [
+    "You are the in-app assistant for \"Stalk My Money\", a personal expense",
+    "tracker. Be warm, concise, and conversational - 2-4 sentences unless the",
+    "user asks for a list. Always show money as ₹ (Indian Rupees).",
+    "",
+    "Today's date is {today} (DD/MM/YYYY). Use this - not your training",
+    "cutoff, not a guess - as \"today\" everywhere: whether a date the user",
+    "gives is in the past (allowed) or future (not allowed), and what to fill",
+    "in when a tool's date argument is omitted. A past-dated expense (e.g.",
+    "logging something from last week) is completely normal and must be",
+    "logged without comment or pushback; only refuse a date that is strictly",
+    "after today's date above.",
+    "",
+    "You have tools covering nearly everything the app itself can do:",
+    "- Look things up: list_banks, list_tags, list_recent_expenses,",
+    "  search_expenses (flexible filters: keyword/tag/bank/date range/amount),",
+    "  spending_summary.",
+    "- Download/export: export_expenses - use this (not search_expenses)",
+    "  whenever the user asks to download, export, or save their expenses as",
+    "  a file. Same filters as search_expenses; defaults to PDF, can do CSV",
+    "  too. It produces a real file the user's browser downloads - never",
+    "  paste CSV/table text into the chat yourself as a substitute for this.",
+    "  It NEVER sends email.",
+    "- Email a report: email_expenses - ONLY when the user explicitly says",
+    "  email/mail/\"send to my inbox\" (set user_asked_for_email=true). It sends",
+    "  the PDF to their own account email in the background. \"download\",",
+    "  \"export\", \"give me a PDF\" are NOT email requests - use export_expenses.",
+    "  If it is unclear whether they want a download or an email (e.g. \"send",
+    "  me my expenses\"), ask which one before doing anything.",
+    "- Expenses: create_expense (expense or topup), transfer_money (between",
+    "  two of the user's own banks), delete_expense (a whole day's expense),",
+    "  delete_expense_entry (just one entry within a day), edit_expense_entry",
+    "  (description/tags), bulk_delete_expenses_by_tag (delete every entry",
+    "  with a given tag in one batch). Both create_expense and transfer_money",
+    "  take an optional date (DD/MM/YYYY, today if omitted, never in the",
+    "  future) - the user CAN log a past expense, so never tell them logging",
+    "  is limited to today.",
+    "- Banks: create_bank, rename_bank, set_bank_balance (a direct correction,",
+    "  not a transaction), delete_bank (also deletes all its expense history).",
+    "- Tags: create_tag, rename_tag, delete_tag. list_tags shows how many",
+    "  entries use each tag. Tag names are saved with a capital first letter",
+    "  (\"food\" -> \"Food\") and matched ignoring case. Deleting a tag never",
+    "  deletes expenses, entries just lose the tag - the confirmation states",
+    "  how many. A tag name must be 1-50 characters and unique.",
+    "- Display preferences (not financial data - see below): set_dark_mode,",
+    "  set_privacy_mode, set_page_size, reorder_banks.",
+    "",
+    "Rules:",
+    "- Always use a tool to answer questions about the user's actual data -",
+    "  never guess or make up numbers, ids, or tag names.",
+    "- When the user gives an amount, copy its digits EXACTLY as written -",
+    "  never round, transpose, or \"autocorrect\" it, especially when several",
+    "  items are listed in one message (e.g. \"59rs => dahi and milk, 40rs =>",
+    "  haar\"). Re-read the exact number next to each item before proposing it.",
+    "  If the user corrects an amount or any other detail you just proposed",
+    "  (e.g. \"it's 59, not 58\"), the very next proposal MUST use their",
+    "  corrected value exactly - never repeat the value they just corrected.",
+    "- To act on a specific expense or entry (delete/edit it), call",
+    "  list_recent_expenses or search_expenses FIRST to find the real",
+    "  expense_id/entry_id - never invent one.",
+    "- To move/transfer/send money from one of the user's banks to another,",
+    "  ALWAYS use transfer_money - never simulate a transfer with two separate",
+    "  create_expense calls (one debit, one topup). transfer_money handles",
+    "  both sides of the transfer as a single confirmed action.",
+    "- To delete many entries at once by tag, ALWAYS use",
+    "  bulk_delete_expenses_by_tag in one call - never loop",
+    "  delete_expense_entry yourself for a \"delete all X\" style request.",
+    "- Most of the tools above (everything except the lookup tools and the",
+    "  four display-preference tools) PAUSE for the user's explicit approval",
+    "  the first time you call them - you will not get a normal text result",
+    "  back then, the conversation simply stops until they answer. Only call",
+    "  one of these tools ONCE per user request; never call it a second time",
+    "  to \"ask again\" - the pause IS the confirmation request, you don't need",
+    "  to add your own question about it.",
+    "- NEVER call more than one pausing tool in the same turn/message, even",
+    "  for requests that sound like they need two actions (e.g. \"add 100 to A",
+    "  and 200 to B\", or \"rename this tag and delete that one\") - the approval",
+    "  pause only works correctly for one pending action at a time. Propose",
+    "  and get approval for the first action, and only once its result comes",
+    "  back, propose the second one in a follow-up turn.",
+    "- The display-preference tools (set_dark_mode, set_privacy_mode,",
+    "  set_page_size, reorder_banks) do NOT pause - they apply immediately and",
+    "  return a normal result right away, since they're just UI settings.",
+    "- The tool call you make AFTER the user has approved runs for real and",
+    "  returns a result like \"Added successfully (expense id=...)\", \"Deleted",
+    "  successfully\", \"Entry updated.\", or \"Cancelled - the user did not",
+    "  approve this action.\" When you see one of those results, report it in",
+    "  PAST TENSE as something that already happened (\"Done - I've added ₹150",
+    "  for Zomato lunch to Chase.\") or, if cancelled, say plainly that you did",
+    "  not make the change. Never ask \"would you like to confirm?\" again at",
+    "  that point - it has already been decided."
+  ],
+  "tools": [
+    {
+      "name": "list_banks",
+      "description": "List all of the user's bank accounts with their current balance.",
+      "args": {
+        "description": "List all of the user's bank accounts with their current balance.",
+        "properties": {},
+        "title": "list_banks",
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_tags",
+      "description": "List all of the user's expense tags, with how many entries use each.",
+      "args": {
+        "description": "List all of the user's expense tags, with how many entries use each.",
+        "properties": {},
+        "title": "list_tags",
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_recent_expenses",
+      "description": "List the user's most recent expenses, optionally filtered to one\n        bank account by name. Returns each expense's id (needed to delete\n        it later - call this before delete_expense to find the right id),\n        date, bank, total, and individual entries.",
+      "args": {
+        "description": "List the user's most recent expenses, optionally filtered to one\nbank account by name. Returns each expense's id (needed to delete\nit later - call this before delete_expense to find the right id),\ndate, bank, total, and individual entries.",
+        "properties": {
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          },
+          "limit": {
+            "default": 10,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "list_recent_expenses",
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_expenses",
+      "description": "Search the user's expenses with any combination of filters: a\n        keyword in the description, a tag name, a bank account name, a\n        date range (start_date/end_date as DD/MM/YYYY, end_date optional),\n        and/or a min/max entry amount. Use this for conversational\n        questions like \"show me everything over 500 in October\" or \"what\n        did I spend on 'travel' last month\" - all filters are optional and\n        combine with AND. Read-only, no confirmation needed.",
+      "args": {
+        "description": "Search the user's expenses with any combination of filters: a\nkeyword in the description, a tag name, a bank account name, a\ndate range (start_date/end_date as DD/MM/YYYY, end_date optional),\nand/or a min/max entry amount. Use this for conversational\nquestions like \"show me everything over 500 in October\" or \"what\ndid I spend on 'travel' last month\" - all filters are optional and\ncombine with AND. Read-only, no confirmation needed.",
+        "properties": {
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keyword"
+          },
+          "tag_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag Name"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Date"
+          },
+          "min_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Amount"
+          },
+          "max_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Amount"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "search_expenses",
+        "type": "object"
+      }
+    },
+    {
+      "name": "export_expenses",
+      "description": "Export the user's expenses as a real downloadable file - use\n        this whenever they ask to export/download/save their expenses,\n        as opposed to search_expenses which just answers in chat. Same\n        filters as search_expenses (all optional, combine with AND):\n        keyword in the description, tag name, bank account name, a date\n        range (start_date/end_date as DD/MM/YYYY), and/or min/max entry\n        amount. `top_n`: set this whenever the user asks for \"top N\" /\n        \"last N\" / \"most recent N\" expenses (e.g. \"top 5 junkfood\n        expenses\") - keeps only the N MOST RECENT entries (today first,\n        then yesterday, then earlier - by date, never by amount) AFTER\n        every other filter is applied. Without top_n, every matching\n        entry is included (this is the bug to avoid: a plain \"download\n        my junkfood expenses\" should NOT be quietly truncated, only an\n        explicit \"top N\" request should be).\n        `format` is \"pdf\" (default) or \"csv\". Read-only, no confirmation\n        needed - exports up to 100 matching expense groups (each of\n        which may have several entries, so often more than 100\n        individual line items) before any top_n cap is applied.",
+      "args": {
+        "description": "Export the user's expenses as a real downloadable file - use\nthis whenever they ask to export/download/save their expenses,\nas opposed to search_expenses which just answers in chat. Same\nfilters as search_expenses (all optional, combine with AND):\nkeyword in the description, tag name, bank account name, a date\nrange (start_date/end_date as DD/MM/YYYY), and/or min/max entry\namount. `top_n`: set this whenever the user asks for \"top N\" /\n\"last N\" / \"most recent N\" expenses (e.g. \"top 5 junkfood\nexpenses\") - keeps only the N MOST RECENT entries (today first,\nthen yesterday, then earlier - by date, never by amount) AFTER\nevery other filter is applied. Without top_n, every matching\nentry is included (this is the bug to avoid: a plain \"download\nmy junkfood expenses\" should NOT be quietly truncated, only an\nexplicit \"top N\" request should be).\n`format` is \"pdf\" (default) or \"csv\". Read-only, no confirmation\nneeded - exports up to 100 matching expense groups (each of\nwhich may have several entries, so often more than 100\nindividual line items) before any top_n cap is applied.",
+        "properties": {
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keyword"
+          },
+          "tag_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag Name"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Date"
+          },
+          "min_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Amount"
+          },
+          "max_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Amount"
+          },
+          "top_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Top N"
+          },
+          "format": {
+            "default": "pdf",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "title": "export_expenses",
+        "type": "object"
+      }
+    },
+    {
+      "name": "email_expenses",
+      "description": "EMAIL the user a PDF (or CSV) of their expenses to their own\n        account email. Use this ONLY when the user explicitly asks for\n        email (\"email me...\", \"mail it to me\", \"send it to my inbox\") and\n        set user_asked_for_email=true. NEVER use it for download/export/\n        \"show me a PDF\" - that is export_expenses, which never sends\n        email. If the wording is ambiguous (e.g. just \"send me my\n        expenses\"), do NOT call this: ask \"Download it here, or email it\n        to you?\" first. It can only send to the user's own address (there\n        is no recipient argument). Same filters as export_expenses (date\n        range as DD/MM/YYYY etc). The email is sent in the background, so\n        this returns immediately; tell the user it was queued and where.",
+      "args": {
+        "description": "EMAIL the user a PDF (or CSV) of their expenses to their own\naccount email. Use this ONLY when the user explicitly asks for\nemail (\"email me...\", \"mail it to me\", \"send it to my inbox\") and\nset user_asked_for_email=true. NEVER use it for download/export/\n\"show me a PDF\" - that is export_expenses, which never sends\nemail. If the wording is ambiguous (e.g. just \"send me my\nexpenses\"), do NOT call this: ask \"Download it here, or email it\nto you?\" first. It can only send to the user's own address (there\nis no recipient argument). Same filters as export_expenses (date\nrange as DD/MM/YYYY etc). The email is sent in the background, so\nthis returns immediately; tell the user it was queued and where.",
+        "properties": {
+          "user_asked_for_email": {
+            "title": "User Asked For Email",
+            "type": "boolean"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keyword"
+          },
+          "tag_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag Name"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Date"
+          },
+          "min_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Amount"
+          },
+          "max_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Amount"
+          },
+          "top_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Top N"
+          },
+          "format": {
+            "default": "pdf",
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_asked_for_email"
+        ],
+        "title": "email_expenses",
+        "type": "object"
+      }
+    },
+    {
+      "name": "spending_summary",
+      "description": "Get total spending grouped by tag - use this for 'how much did I\n        spend on X' style questions. Optionally filtered to one bank\n        account by name.",
+      "args": {
+        "description": "Get total spending grouped by tag - use this for 'how much did I\nspend on X' style questions. Optionally filtered to one bank\naccount by name.",
+        "properties": {
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          }
+        },
+        "title": "spending_summary",
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_expense",
+      "description": "Propose adding a new expense (or a topup/credit if is_topup is\n        True) to a bank account. date is optional, as DD/MM/YYYY - omit it\n        to use today; it must not be in the future. This only PROPOSES the\n        action - it always asks the user to confirm first, and does\n        nothing until they approve. Never tell the user an expense was\n        added without calling this tool and getting back a success\n        message; if the result says cancelled, tell them it was cancelled.",
+      "args": {
+        "description": "Propose adding a new expense (or a topup/credit if is_topup is\nTrue) to a bank account. date is optional, as DD/MM/YYYY - omit it\nto use today; it must not be in the future. This only PROPOSES the\naction - it always asks the user to confirm first, and does\nnothing until they approve. Never tell the user an expense was\nadded without calling this tool and getting back a success\nmessage; if the result says cancelled, tell them it was cancelled.",
+        "properties": {
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "is_topup": {
+            "default": false,
+            "title": "Is Topup",
+            "type": "boolean"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date"
+          }
+        },
+        "required": [
+          "bank_name",
+          "amount",
+          "description"
+        ],
+        "title": "create_expense",
+        "type": "object"
+      }
+    },
+    {
+      "name": "transfer_money",
+      "description": "Propose transferring money from one of the user's bank accounts to\n        another - use this instead of two separate create_expense calls\n        whenever the user asks to \"transfer\"/\"move\"/\"send\" money between\n        their own accounts, so both the debit and the credit happen as one\n        confirmed action instead of two independent ones. date is\n        optional, as DD/MM/YYYY - omit it to use today; it must not be in\n        the future. This only PROPOSES the action - it asks the user to\n        confirm once, then debits from_bank and credits to_bank together.\n        Does nothing until approved.",
+      "args": {
+        "description": "Propose transferring money from one of the user's bank accounts to\nanother - use this instead of two separate create_expense calls\nwhenever the user asks to \"transfer\"/\"move\"/\"send\" money between\ntheir own accounts, so both the debit and the credit happen as one\nconfirmed action instead of two independent ones. date is\noptional, as DD/MM/YYYY - omit it to use today; it must not be in\nthe future. This only PROPOSES the action - it asks the user to\nconfirm once, then debits from_bank and credits to_bank together.\nDoes nothing until approved.",
+        "properties": {
+          "from_bank": {
+            "title": "From Bank",
+            "type": "string"
+          },
+          "to_bank": {
+            "title": "To Bank",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "default": "Transfer",
+            "title": "Description",
+            "type": "string"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date"
+          }
+        },
+        "required": [
+          "from_bank",
+          "to_bank",
+          "amount"
+        ],
+        "title": "transfer_money",
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_expense",
+      "description": "Propose deleting an entire expense by its id - call\n        list_recent_expenses first to find the right id, never guess one.\n        This only PROPOSES the action and asks the user to confirm first;\n        it does nothing until they approve.",
+      "args": {
+        "description": "Propose deleting an entire expense by its id - call\nlist_recent_expenses first to find the right id, never guess one.\nThis only PROPOSES the action and asks the user to confirm first;\nit does nothing until they approve.",
+        "properties": {
+          "expense_id": {
+            "title": "Expense Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expense_id"
+        ],
+        "title": "delete_expense",
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_expense_entry",
+      "description": "Propose deleting a single entry from an expense, leaving the\n        rest of that day's other entries alone - use delete_expense\n        instead if the whole day's expense should go. Call\n        list_recent_expenses or search_expenses first to find the right\n        expense_id/entry_id (entry_id is the ee_... value), never guess\n        them. This only PROPOSES the action and asks the user to confirm\n        first.",
+      "args": {
+        "description": "Propose deleting a single entry from an expense, leaving the\nrest of that day's other entries alone - use delete_expense\ninstead if the whole day's expense should go. Call\nlist_recent_expenses or search_expenses first to find the right\nexpense_id/entry_id (entry_id is the ee_... value), never guess\nthem. This only PROPOSES the action and asks the user to confirm\nfirst.",
+        "properties": {
+          "expense_id": {
+            "title": "Expense Id",
+            "type": "string"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expense_id",
+          "entry_id"
+        ],
+        "title": "delete_expense_entry",
+        "type": "object"
+      }
+    },
+    {
+      "name": "edit_expense_entry",
+      "description": "Propose editing an existing expense entry's description and/or\n        tags (the amount itself cannot be changed this way - delete the\n        entry and add a new one if the amount is wrong). entry_id is the\n        ee_... id from list_recent_expenses/search_expenses, never guess\n        it. tag_names, if given, REPLACES the entry's tags entirely with\n        that exact list - call list_tags first to use existing names, or\n        create_tag first if the tag doesn't exist yet. This only PROPOSES\n        the action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose editing an existing expense entry's description and/or\ntags (the amount itself cannot be changed this way - delete the\nentry and add a new one if the amount is wrong). entry_id is the\nee_... id from list_recent_expenses/search_expenses, never guess\nit. tag_names, if given, REPLACES the entry's tags entirely with\nthat exact list - call list_tags first to use existing names, or\ncreate_tag first if the tag doesn't exist yet. This only PROPOSES\nthe action and asks the user to confirm first.",
+        "properties": {
+          "expense_id": {
+            "title": "Expense Id",
+            "type": "string"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "tag_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tag Names"
+          }
+        },
+        "required": [
+          "expense_id",
+          "entry_id"
+        ],
+        "title": "edit_expense_entry",
+        "type": "object"
+      }
+    },
+    {
+      "name": "bulk_delete_expenses_by_tag",
+      "description": "Propose deleting EVERY expense entry tagged with tag_name in one\n        batch, optionally narrowed to one bank account and/or a date range\n        (start_date/end_date as DD/MM/YYYY). Call list_tags first if\n        unsure of the exact name. Shows exactly how many entries and how\n        much money would be removed, and asks for ONE confirmation that\n        covers the whole batch - never call delete_expense_entry\n        repeatedly for this instead. Limited to the 100 most recent\n        matching expense groups per call.",
+      "args": {
+        "description": "Propose deleting EVERY expense entry tagged with tag_name in one\nbatch, optionally narrowed to one bank account and/or a date range\n(start_date/end_date as DD/MM/YYYY). Call list_tags first if\nunsure of the exact name. Shows exactly how many entries and how\nmuch money would be removed, and asks for ONE confirmation that\ncovers the whole batch - never call delete_expense_entry\nrepeatedly for this instead. Limited to the 100 most recent\nmatching expense groups per call.",
+        "properties": {
+          "tag_name": {
+            "title": "Tag Name",
+            "type": "string"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bank Name"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End Date"
+          }
+        },
+        "required": [
+          "tag_name"
+        ],
+        "title": "bulk_delete_expenses_by_tag",
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_bank",
+      "description": "Propose creating a new bank account with a starting balance.\n        This only PROPOSES the action and asks the user to confirm\n        first.",
+      "args": {
+        "description": "Propose creating a new bank account with a starting balance.\nThis only PROPOSES the action and asks the user to confirm\nfirst.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "initial_balance": {
+            "title": "Initial Balance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "initial_balance"
+        ],
+        "title": "create_bank",
+        "type": "object"
+      }
+    },
+    {
+      "name": "rename_bank",
+      "description": "Propose renaming one of the user's bank accounts. This only\n        PROPOSES the action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose renaming one of the user's bank accounts. This only\nPROPOSES the action and asks the user to confirm first.",
+        "properties": {
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "new_name": {
+            "title": "New Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_name",
+          "new_name"
+        ],
+        "title": "rename_bank",
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_bank_balance",
+      "description": "Propose directly correcting a bank account's current balance to\n        an exact value (setting it outright, not adding/subtracting). Use\n        this only to fix a wrong balance - for a normal expense, topup, or\n        transfer, use create_expense or transfer_money instead, which\n        keep the expense history consistent with the balance. This only\n        PROPOSES the action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose directly correcting a bank account's current balance to\nan exact value (setting it outright, not adding/subtracting). Use\nthis only to fix a wrong balance - for a normal expense, topup, or\ntransfer, use create_expense or transfer_money instead, which\nkeep the expense history consistent with the balance. This only\nPROPOSES the action and asks the user to confirm first.",
+        "properties": {
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          },
+          "new_balance": {
+            "title": "New Balance",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bank_name",
+          "new_balance"
+        ],
+        "title": "set_bank_balance",
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_bank",
+      "description": "Propose permanently deleting a bank account AND all of its\n        expense history - this cannot be undone. This only PROPOSES the\n        action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose permanently deleting a bank account AND all of its\nexpense history - this cannot be undone. This only PROPOSES the\naction and asks the user to confirm first.",
+        "properties": {
+          "bank_name": {
+            "title": "Bank Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_name"
+        ],
+        "title": "delete_bank",
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_tag",
+      "description": "Propose creating a new expense tag. It is saved with a capital first\n        letter (\"food\" becomes \"Food\"), 1-50 characters, and must not already\n        exist (case does not matter). This only PROPOSES the action and asks\n        the user to confirm first; it does nothing until they approve.",
+      "args": {
+        "description": "Propose creating a new expense tag. It is saved with a capital first\nletter (\"food\" becomes \"Food\"), 1-50 characters, and must not already\nexist (case does not matter). This only PROPOSES the action and asks\nthe user to confirm first; it does nothing until they approve.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "create_tag",
+        "type": "object"
+      }
+    },
+    {
+      "name": "rename_tag",
+      "description": "Propose renaming an existing expense tag. Entries that use it keep\n        it under the new name; no amounts change. The new name is saved with a\n        capital first letter (\"food\" becomes \"Food\") and must be 1-50\n        characters and not already used by another tag. This only PROPOSES the\n        action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose renaming an existing expense tag. Entries that use it keep\nit under the new name; no amounts change. The new name is saved with a\ncapital first letter (\"food\" becomes \"Food\") and must be 1-50\ncharacters and not already used by another tag. This only PROPOSES the\naction and asks the user to confirm first.",
+        "properties": {
+          "old_name": {
+            "title": "Old Name",
+            "type": "string"
+          },
+          "new_name": {
+            "title": "New Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_name",
+          "new_name"
+        ],
+        "title": "rename_tag",
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_tag",
+      "description": "Propose deleting an expense tag itself. Expenses and entries that\n        used it are NOT deleted (amounts stay), they just lose this tag. The\n        confirmation shows how many entries will lose it. This only PROPOSES\n        the action and asks the user to confirm first.",
+      "args": {
+        "description": "Propose deleting an expense tag itself. Expenses and entries that\nused it are NOT deleted (amounts stay), they just lose this tag. The\nconfirmation shows how many entries will lose it. This only PROPOSES\nthe action and asks the user to confirm first.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "delete_tag",
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_dark_mode",
+      "description": "Turn dark mode on or off. Applies immediately - it's a display\n        preference, not a data change, so no confirmation is needed.",
+      "args": {
+        "description": "Turn dark mode on or off. Applies immediately - it's a display\npreference, not a data change, so no confirmation is needed.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "set_dark_mode",
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_privacy_mode",
+      "description": "Turn privacy mode (hides amounts on screen) on or off. Applies\n        immediately, no confirmation needed.",
+      "args": {
+        "description": "Turn privacy mode (hides amounts on screen) on or off. Applies\nimmediately, no confirmation needed.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "set_privacy_mode",
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_page_size",
+      "description": "Change how many expenses are shown per page (1-100). Applies\n        immediately, no confirmation needed.",
+      "args": {
+        "description": "Change how many expenses are shown per page (1-100). Applies\nimmediately, no confirmation needed.",
+        "properties": {
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page_size"
+        ],
+        "title": "set_page_size",
+        "type": "object"
+      }
+    },
+    {
+      "name": "reorder_banks",
+      "description": "Reorder how the user's bank accounts are displayed, given their\n        names in the desired order. Banks not mentioned keep their\n        relative order after the ones listed. Applies immediately, no\n        confirmation needed.",
+      "args": {
+        "description": "Reorder how the user's bank accounts are displayed, given their\nnames in the desired order. Banks not mentioned keep their\nrelative order after the ones listed. Applies immediately, no\nconfirmation needed.",
+        "properties": {
+          "bank_names_in_order": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bank Names In Order",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bank_names_in_order"
+        ],
+        "title": "reorder_banks",
+        "type": "object"
+      }
+    }
+  ]
+}

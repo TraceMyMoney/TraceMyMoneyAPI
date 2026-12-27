@@ -61,6 +61,7 @@ sequenceDiagram
     participant A as FastAPI endpoint
     participant D as Dependencies
     participant S as Service
+    participant R as Repository
     participant P as PostgreSQL
     C->>G: HTTPS request + Bearer token
     G->>A: forward (CORS applied)
@@ -68,18 +69,20 @@ sequenceDiagram
     D->>P: load user from the token
     D-->>A: user + service instance
     A->>S: call business logic
-    S->>P: SQL (always filtered by user_id)
-    P-->>S: rows
+    S->>R: load or save data
+    R->>P: SQL (always filtered by user_id)
+    P-->>R: rows
+    R-->>S: rows
     S-->>A: models
     A-->>C: JSON response
     Note over S,P: Slow work such as email is only queued<br/>(INSERT into email_jobs). A worker sends it later.
 ```
 
 1. The client sends a request to the nginx gateway, which forwards it to the API (or `/mcp` to the MCP server).
-2. FastAPI applies CORS, then routes to a thin **endpoint** function in `app/api/v1/endpoints/`.
-3. Dependencies (`app/api/deps.py`) read the `authorization` header, decode the JWT (or an OAuth token), load
+2. FastAPI applies CORS, then routes to a thin route function in the entity's `router.py` (for example `app/bank/router.py`).
+3. Dependencies (`app/core/deps.py`) read the `authorization` header, decode the JWT (or an OAuth token), load
    the user and build the service.
-4. The **service** runs the business logic with SQLAlchemy (async) against PostgreSQL and returns models.
+4. The **service** runs the business logic and commits. Its **repository** holds the SQL (async SQLAlchemy, PostgreSQL).
 5. The endpoint returns JSON. Anything slow (sending email) is only queued here and done later by the worker.
 
 ### Background email flow
@@ -144,17 +147,18 @@ erDiagram
 ### Folder structure
 
 ```
-main.py                    FastAPI app, CORS, lifespan (starts and stops the email worker)
-app/api/v1/endpoints/      Route handlers (thin, no business logic)
-app/api/oauth.py           OAuth endpoints for the Claude connector (root paths)
-app/api/deps.py            Dependency injection: current user, services
-app/services/              Business logic, one class per area, each takes an AsyncSession
-app/services/agent/        Chatbot agent, its tools, report and PDF building
-app/services/email/        Mailgun sender, templates, outbox, worker, tokens
-app/db/tables.py           SQLAlchemy Core table definitions (the schema)
-app/db/postgres.py         Async engine and session factory
-app/models/, app/schemas/  Pydantic models (service results) and request/response shapes
-app/core/                  Config, JWT, password hashing, rate limiting, LLM clients
+app/main.py                FastAPI app, CORS, routers, lifespan (starts and stops the email worker)
+app/<entity>/              One folder per entity: user, auth, bank, expense, entry_tag,
+                           user_preference, ingest, oauth, app_settings
+    model.py               SQLAlchemy Core tables (the schema)
+    schema.py              Request/response shapes and the models services return
+    repository.py          All SQL for the entity; never commits
+    service.py             Business logic; owns the transaction
+    router.py              Thin routes
+app/chat/                  Chatbot: agent (prompt, memory, graph) and its tools, one file per area
+app/report/                Expense report PDF/CSV building, used by the chatbot and email
+app/email/                 Mailgun sender, templates, outbox, worker
+app/core/                  Config, database, dependencies, JWT, rate limiting, LLM clients, SMS parsing
 alembic/                   Database migrations
 mcp_server/                MCP server for the Claude connector
 tests/                     pytest suite
@@ -244,7 +248,7 @@ cd TraceMyMoneyAPI
 uv sync                                              # 1. install dependencies (creates .venv)
 docker compose -f docker-compose.dev.yml up -d       # 2. local PostgreSQL (smm / smm / stalk_my_money)
 uv run alembic upgrade head                          # 3. create the tables
-uv run uvicorn main:app --reload --port 8000         # 4. start the API with auto-reload
+uv run uvicorn app.main:app --reload --port 8000         # 4. start the API with auto-reload
 ```
 
 Stop the database later with `docker compose -f docker-compose.dev.yml down` (add `-v` only to delete the

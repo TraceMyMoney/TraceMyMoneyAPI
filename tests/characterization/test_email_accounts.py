@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select, text
 
+from app.core.models import email_jobs, email_tokens, users
 from app.core.rate_limit import reset_rate_limits
-from app.db.tables import email_jobs, email_tokens, users
-from app.services.email import worker
+from app.email import worker
 from tests.conftest import TestSessionLocal
 
 CREDS = {"username": "newuser123", "email": "new.user@example.com", "password": "password123"}

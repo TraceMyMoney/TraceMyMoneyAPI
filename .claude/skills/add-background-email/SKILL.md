@@ -5,8 +5,8 @@ description: Add transactional email (signup confirmation, password reset, email
 
 # Add background email to a FastAPI app
 
-Reference implementation: `TraceMyMoneyAPI/app/services/email/` (sender, templates,
-outbox, jobs, worker, tokens) and `app/services/account_email_service.py`.
+Reference implementation: `TraceMyMoneyAPI/app/email/` (sender, templates,
+outbox, jobs, worker) and `app/auth/` (one-time tokens, verify and reset flows).
 Plan it came from: `.claude/plans/send-email/PLAN.md` (in this repo) (its Problems log has the history).
 
 ## 1. Core rule: handlers only INSERT

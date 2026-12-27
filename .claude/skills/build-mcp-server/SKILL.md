@@ -6,7 +6,7 @@ description: Build a remote MCP server (FastMCP 3.x) with OAuth so claude.ai can
 # Build an MCP server + OAuth for claude.ai
 
 Reference implementations (read these first, copy their shape):
-- `TraceMyMoneyAPI/mcp_server/` + `app/api/oauth.py` + `app/services/oauth_service.py` (StalkMyMoney)
+- `TraceMyMoneyAPI/mcp_server/` + `app/oauth/` (StalkMyMoney)
 - `~/projects/obsidian-clone` backend (the original)
 
 ## 0. Hard rules (these cost hours before)

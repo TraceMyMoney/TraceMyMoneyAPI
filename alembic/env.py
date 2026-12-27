@@ -17,7 +17,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 from app.core.config import settings
-from app.db.tables import metadata as target_metadata
+from app.core.models import metadata as target_metadata
 
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 

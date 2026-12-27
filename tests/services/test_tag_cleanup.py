@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select, text
 
-from app.db.tables import expense_entry_tags
-from app.services.tag_cleanup import capitalize_existing_tags
+from app.core.models import expense_entry_tags
+from app.entry_tag.service import capitalize_existing_tags
 
 
 async def _insert_tag(db, user_id, name):

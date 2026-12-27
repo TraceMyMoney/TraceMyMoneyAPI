@@ -5,7 +5,7 @@ scale-rating answers with calibrated probabilities, not free text), used
 here for a few narrow jobs that don't need a full LLM call: suggesting a
 tag for a new expense, routing a chat turn to a smaller tool subset,
 scoring how risky a proposed write action looks, and a handful of
-Groq-bypassing fast-path commands (see app/services/jev_insights.py).
+Groq-bypassing fast-path commands (see app/core/jev_insights.py).
 
 Previously pointed at an unaffiliated third-party service ("Laya Studio")
 as a stopgap while TypeSafe billing credits were unavailable - reverted
