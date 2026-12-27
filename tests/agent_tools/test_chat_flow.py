@@ -1,10 +1,11 @@
-"""The chatbot end to end through POST /user/chat (chat-restructure Stage 1).
+"""The chatbot end to end through POST /user/chat/stream (chat-restructure Stage 1).
 
 The API, LangGraph agent, tools and test database are real. Only the two paid
 network services are fake, and both are replaced in app/core, so these tests do
 not depend on how the files inside app/chat/ are arranged.
 """
 
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -17,7 +18,7 @@ from sqlalchemy import func, select, text
 
 from app.app_settings.service import AppSettingsService
 from app.chat.multi_agent import service as multi_agent_service
-from app.chat.multi_agent.agents.supervisor import OUT_OF_SCOPE_REPLY
+from app.chat.multi_agent.agents.supervisor import NO_ACTION_REPLY, OUT_OF_SCOPE_REPLY
 from app.chat.tools import build_tools
 from app.core import jev_insights
 from app.core import llm as llm_module
@@ -99,9 +100,12 @@ async def _enable_chatbot(db, username):
 
 
 async def _chat(client, headers, thread_id, **body):
-    resp = await client.post("/user/chat", json={"thread_id": thread_id, **body}, headers=headers)
+    """Send one request and return the final result line of the stream."""
+    resp = await client.post("/user/chat/stream", json={"thread_id": thread_id, **body}, headers=headers)
     assert resp.status_code == 200, resp.text
-    return resp.json()
+    result = json.loads(resp.text.splitlines()[-1])
+    assert result.pop("type") == "result"
+    return result
 
 
 async def _entry_count(db):
@@ -130,7 +134,7 @@ def _seen(messages):
 async def test_answer_and_memory_of_earlier_turns(client, chat_headers, llm, thread_id):
     llm.script = [_say("Hello!"), _say("You said hi.")]
     first = await _chat(client, chat_headers, thread_id, question="hi")
-    assert first == {"answer": "Hello!", "pending_confirmation": False, "risk": None, "download": None, "agents": []}
+    assert first == {"answer": "Hello!", "pending_confirmation": False, "risk": None}
     await _chat(client, chat_headers, thread_id, question="what did I say?")
     assert _seen(llm.calls[1]) == ["hi", "Hello!", "what did I say?"]
 
@@ -150,7 +154,7 @@ async def test_two_users_with_the_same_thread_id_do_not_share_history(client, ch
 
 
 async def test_chatbot_is_blocked_until_an_admin_enables_it(client, auth_headers, llm, thread_id):
-    resp = await client.post("/user/chat", json={"thread_id": thread_id, "question": "hi"}, headers=auth_headers)
+    resp = await client.post("/user/chat/stream", json={"thread_id": thread_id, "question": "hi"}, headers=auth_headers)
     assert resp.status_code == 403
     assert llm.calls == []
 
@@ -269,7 +273,7 @@ async def test_greeting_uses_no_agent(client, chat_headers, multi_agent, llm, th
     reply = await _chat(client, chat_headers, thread_id, question="hi")
 
     assert reply["agents"] == []
-    assert reply["answer"] == "Hello!"
+    assert reply["answer"] == NO_ACTION_REPLY  # the supervisor's own words are dropped
 
 
 async def test_agents_of_an_earlier_message_are_not_reported_again(client, chat_headers, multi_agent, llm, thread_id):

@@ -131,7 +131,7 @@ Every entity folder has the same five files:
 
 Not entities, so they do not have all five files:
 
-- **`app/chat/`**: the chatbot. `router.py`, `schema.py`, `service.py` (`ask()` and `confirm()`), `fast_path.py` (simple commands answered without the LLM), `agent/` (`graph.py`, `prompt.py`, `memory.py`, `response.py`) and `tools/` (one file per area, plus `registry.py` and `common.py`). No table.
+- **`app/chat/`**: the chatbot. `router.py`, `schema.py`, `service.py` (the single-agent chat), `fast_path.py` (simple commands answered without the LLM), `agent/` (`graph.py`, `prompt.py`, `memory.py`, `response.py`) and `tools/` (one file per area, plus `registry.py` and `common.py`). No table.
 - **`app/report/`**: builds the expense PDF/CSV for both the chatbot and the email worker. `service.py` (filters to rows), `export.py` (rows to a file), `fonts/`. No table, no routes.
 - **`app/email/`**: `model.py` and `repository.py` for `email_jobs`, plus `outbox.py`, `worker.py`, `jobs.py`, `sender.py`, `templates.py`. No routes.
 - **`app/core/`**: shared code. `config.py`, `database.py` (engine, session, `metadata`), `models.py` (table registry), `deps.py`, `security.py`, `schemas.py`, `ids.py`, `dates.py`, `rate_limit.py`, the LLM and Jev clients, and `sms/` (SMS parsing).
@@ -165,7 +165,7 @@ ExpenseServiceDep   # …etc.
 
 ### Chatbot (`app/chat/`)
 
-`/user/chat` runs a tool-using agent (`AgentChatService`), not text-to-SQL. Tools (in `app/chat/tools/`) include `create_expense`, `export_expenses` (download only) and `email_expenses` (emails a PDF, only when the user explicitly asks for email). An admin enables the chatbot per user; others get a 403. The old text-to-SQL guardrails (`smm_chat_readonly` role, RLS, `sqlglot`) are leftovers; nothing in `app/` uses them now, and new tables still `REVOKE` from that role.
+`/user/chat/stream` runs a tool-using agent (`AgentChatService`), not text-to-SQL. Tools (in `app/chat/tools/`) include `create_expense`, `export_expenses` (download only) and `email_expenses` (emails a PDF, only when the user explicitly asks for email). An admin enables the chatbot per user; others get a 403. The old text-to-SQL guardrails (`smm_chat_readonly` role, RLS, `sqlglot`) are leftovers; nothing in `app/` uses them now, and new tables still `REVOKE` from that role.
 
 ### LLM
 

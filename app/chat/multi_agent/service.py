@@ -37,21 +37,6 @@ class MultiAgentChatService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def ask(self, user_id: str, thread_id: str, question: str) -> dict:
-        fast_result = await try_fast_path(self.db, user_id, question)
-        if fast_result is not None:
-            return fast_result
-        return await self._run(user_id, thread_id, {"messages": [("human", question)]})
-
-    async def confirm(self, user_id: str, thread_id: str, approve: bool) -> dict:
-        return await self._run(user_id, thread_id, Command(resume="approve" if approve else "reject"))
-
-    async def _run(self, user_id: str, thread_id: str, graph_input) -> dict:
-        async for event in self._events(user_id, thread_id, graph_input):
-            pass
-        event.pop("type")  # the last event is always the result
-        return event
-
     async def stream_ask(self, user_id: str, thread_id: str, question: str):
         fast_result = await try_fast_path(self.db, user_id, question)
         if fast_result is not None:

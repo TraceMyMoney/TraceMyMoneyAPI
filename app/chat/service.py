@@ -11,7 +11,7 @@ Architecture, and why it's safe:
   - Write tools (create_expense, delete_expense, create_tag) call
     `interrupt()` before doing anything, pausing the graph and handing a
     human-readable proposal back to the caller. Nothing is written until
-    the user explicitly approves via `confirm()` below.
+    the user explicitly approves via `_confirm()` below.
   - Conversation memory is separate per user: see app/chat/agent/memory.py.
 """
 
@@ -33,7 +33,7 @@ class AgentChatService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def ask(self, user_id: str, thread_id: str, question: str) -> dict:
+    async def _ask(self, user_id: str, thread_id: str, question: str) -> dict:
         fast_result = await try_fast_path(self.db, user_id, question)
         if fast_result is not None:
             return fast_result
@@ -41,7 +41,7 @@ class AgentChatService:
         # Jev-based category routing (see tools/registry.py +
         # jev_insights.classify_chat_category) - purely a token-saving
         # optimization for the tool schemas sent this turn. Only applied
-        # here, never in confirm() below: confirm() resumes a specific
+        # here, never in _confirm() below: it resumes a specific
         # already-paused tool call via the checkpointer, so it must always
         # see the full tool list that was present when that call paused,
         # or the resume could fail to find it.
@@ -58,7 +58,7 @@ class AgentChatService:
         try:
             result = await graph.ainvoke({"messages": [("user", question)]}, config=config)
         except Exception as e:
-            logger.exception("Agent chat ask() failed")
+            logger.exception("Agent chat ask failed")
             return {"answer": friendly_error(e), "pending_confirmation": False, "risk": None}
         record_turn_token_usage(prior_message_count, result, category)
         response = await extract_response(result)
@@ -66,9 +66,9 @@ class AgentChatService:
             response["download"] = export_box
         return response
 
-    async def confirm(self, user_id: str, thread_id: str, approve: bool) -> dict:
+    async def _confirm(self, user_id: str, thread_id: str, approve: bool) -> dict:
         # export_expenses never pauses for confirmation (it's read-only,
-        # see tools/report.py), so confirm() never needs an export_box - this
+        # see tools/report.py), so _confirm() never needs an export_box - this
         # resumes whatever write action was paused, not a fresh turn.
         graph = await build_graph(self.db, user_id)
         config = {"configurable": {"thread_id": scoped_thread_id(user_id, thread_id)}}
@@ -77,13 +77,13 @@ class AgentChatService:
         try:
             result = await graph.ainvoke(Command(resume="approve" if approve else "reject"), config=config)
         except Exception as e:
-            logger.exception("Agent chat confirm() failed")
+            logger.exception("Agent chat confirm failed")
             return {"answer": friendly_error(e), "pending_confirmation": False, "risk": None}
         record_turn_token_usage(prior_message_count, result, category=None)
         return await extract_response(result)
 
     async def stream_ask(self, user_id: str, thread_id: str, question: str):
-        yield {"type": "result", **await self.ask(user_id, thread_id, question)}
+        yield {"type": "result", **await self._ask(user_id, thread_id, question)}
 
     async def stream_confirm(self, user_id: str, thread_id: str, approve: bool):
-        yield {"type": "result", **await self.confirm(user_id, thread_id, approve)}
+        yield {"type": "result", **await self._confirm(user_id, thread_id, approve)}
